@@ -39,6 +39,28 @@
         </div>
       </section>
 
+      <!-- 消费参考：月均 / 年均（据此推荐预算） -->
+      <section v-if="hasSpendingHistory" class="spending-average-section">
+        <div class="section-head">
+          <div>
+            <p class="section-label">Spending Average</p>
+            <h2 class="section-title section-title--sub">{{ t('my.spendingReference') }}</h2>
+          </div>
+        </div>
+        <div class="spending-average-grid">
+          <article class="spending-average-card">
+            <span class="overview-kicker">{{ t('my.monthlyAverage') }}</span>
+            <strong class="overview-value">{{ formatPrice(monthlyAverageSpend) }}</strong>
+            <span class="spending-average-hint">{{ t('my.averageOverMonths', { count: spendRangeMonths }) }}</span>
+          </article>
+          <article class="spending-average-card">
+            <span class="overview-kicker">{{ t('my.yearlyAverage') }}</span>
+            <strong class="overview-value">{{ formatPrice(yearlyAverageSpend) }}</strong>
+            <span class="spending-average-hint">{{ t('my.averageAnnualized') }}</span>
+          </article>
+        </div>
+      </section>
+
       <!-- 出谷回血概览 -->
       <section v-if="saleSummary.hasAny" class="sale-overview-section">
         <button class="sale-overview-card" type="button" @click="runManageForwardNavigation(() => router.push('/manage/sale-ledger'))">
@@ -213,6 +235,7 @@ import {
   buildGoodsExtremes
 } from '@/utils/goods/statistics'
 import { useBudgetCalculation } from '@/composables/my/useBudgetCalculation'
+import { formatPrice } from '@/utils/format'
 import HomeViewModeSwitch from '@/components/home/HomeViewModeSwitch.vue'
 import ScrollTopButton from '@/components/common/ScrollTopButton.vue'
 import HeatmapChart from '@/components/statistics/HeatmapChart.vue'
@@ -233,7 +256,7 @@ const { t } = useI18n()
 const router = useRouter()
 const store = useGoodsStore()
 const presets = usePresetsStore()
-const { monthlyBudget, yearlyBudget, loadBudgetSettings } = useBudgetCalculation()
+const { monthlyBudget, yearlyBudget, monthlyAverageSpend, yearlyAverageSpend, spendRangeMonths, hasSpendingHistory, loadBudgetSettings } = useBudgetCalculation()
 
 const HOME_TOP_OPTIONS = computed(() => [
   { value: 'goods', label: t('common.collection') },
@@ -524,6 +547,30 @@ onBeforeUnmount(() => {
   font-size: var(--font-title-xl);
   font-weight: 700;
   letter-spacing: -0.03em;
+}
+
+/* Spending averages (monthly / yearly, used to recommend a budget) */
+.spending-average-section {
+  padding: 0 var(--page-padding);
+  margin-top: var(--section-gap);
+}
+.spending-average-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.spending-average-card {
+  padding: 14px;
+  border-radius: var(--radius-card);
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow);
+}
+.spending-average-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--app-text-tertiary);
+  font-size: var(--font-caption);
 }
 
 /* Controls */
