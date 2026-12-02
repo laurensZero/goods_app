@@ -57,7 +57,10 @@ export const MANIFEST_VERSION = 1
 //      必须 bump 触发全量重拉预设行。配套云端迁移：
 //      supabase/supabase-migration-character-binding-domain.sql（CHECK 约束放开，未执行则推送被拒）。
 // v21: 同步字段变更（细节见 commit message）
-export const SYNC_SCHEMA_VERSION = 21
+// v22: 新增 events.bilibiliUploaders JSON 字段。
+// v23: events.bilibiliUploaders 只同步 B 站 UID；昵称、头像、签名、认证和粉丝数
+//      改为详情页按 UID 拉取并保存在本机缓存，不再进入云端活动数据。
+export const SYNC_SCHEMA_VERSION = 23
 
 // 其它可共享的同步相关常量
 export const IMAGE_FILE_PREFIX = 'goods-image__'

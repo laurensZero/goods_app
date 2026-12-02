@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS events (
   tracks JSONB DEFAULT '[]',
   linked_goods_ids JSONB DEFAULT '[]',
   tags JSONB DEFAULT '[]',
+  bilibili_uploaders JSONB DEFAULT '[]',
   deleted INTEGER DEFAULT 0,
   synced_by TEXT DEFAULT NULL,
   created_at TIMESTAMPTZ DEFAULT now(),
@@ -258,6 +259,7 @@ ALTER TABLE events ADD COLUMN IF NOT EXISTS day_ticket_list JSONB DEFAULT '[]';
 ALTER TABLE events ADD COLUMN IF NOT EXISTS day_locations JSONB DEFAULT '[]';
 ALTER TABLE events ADD COLUMN IF NOT EXISTS dates JSONB DEFAULT '[]';
 ALTER TABLE events ADD COLUMN IF NOT EXISTS city TEXT DEFAULT '';
+ALTER TABLE events ADD COLUMN IF NOT EXISTS bilibili_uploaders JSONB DEFAULT '[]';
 
 ALTER TABLE recharge_records ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE;
 ALTER TABLE recharge_records ADD COLUMN IF NOT EXISTS synced_by TEXT DEFAULT NULL;
@@ -406,6 +408,7 @@ BEGIN
     OR NEW.tracks IS DISTINCT FROM OLD.tracks
     OR NEW.linked_goods_ids IS DISTINCT FROM OLD.linked_goods_ids
     OR NEW.tags IS DISTINCT FROM OLD.tags
+    OR NEW.bilibili_uploaders IS DISTINCT FROM OLD.bilibili_uploaders
   THEN NEW.updated_at = now();
   ELSE NEW.updated_at = OLD.updated_at;
   END IF;

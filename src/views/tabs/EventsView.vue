@@ -346,6 +346,7 @@ import { HOME_MOTION_CSS_VARS } from '@/constants/homeMotion'
 import { clearRouteTransitionFallback, playRouteSceneSlide, runWithRouteTransition, setPendingDetailReturnPath } from '@/utils/routeTransition'
 import { saveImportPrefill } from '@/utils/events/eventImportPrefill'
 import { cleanupAllHeroes, hasPendingEventHeroBack, prepareEventHeroForward, playEventHeroBack } from '@/utils/platform/nativeGoodsHeroTransition'
+import { getCachedBilibiliUploaderProfile } from '@/utils/bilibili/profileCache'
 
 defineOptions({ name: 'EventsView' })
 
@@ -495,7 +496,13 @@ const filteredEvents = computed(() => {
       ...resolveEventDates(event),
       EVENT_TYPE_LABELS.value[event.type] || event.type || '',
       ...(Array.isArray(event.tags) ? event.tags : []),
-      ...(Array.isArray(event.tracks) ? event.tracks.flatMap((track) => [track?.title, track?.artist, track?.album]) : [])
+      ...(Array.isArray(event.tracks) ? event.tracks.flatMap((track) => [track?.title, track?.artist, track?.album]) : []),
+      ...(Array.isArray(event.bilibiliUploaders)
+        ? event.bilibiliUploaders.flatMap((uploader) => {
+          const cached = getCachedBilibiliUploaderProfile(uploader?.mid)
+          return [cached?.name, cached?.sign, uploader?.mid]
+        })
+        : [])
     ].filter(Boolean)
 
     // 原文匹配
@@ -1667,4 +1674,3 @@ html.theme-dark .mode-toggle--active {
   color: #141416;
 }
 </style>
-

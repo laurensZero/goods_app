@@ -60,6 +60,7 @@
         <span class="event-card__tag-pill">{{ dateDisplay || t('events.card.pendingTime') }}</span>
         <span v-if="event.location" class="event-card__tag-pill">{{ event.location }}</span>
         <span v-if="event.linkedGoodsIds?.length" class="event-card__tag-pill">{{ event.linkedGoodsIds.length }}{{ t('common.itemsLinkedUnit') }}</span>
+        <span v-if="event.bilibiliUploaders?.length" class="event-card__tag-pill">{{ t('events.card.uploaders', { count: event.bilibiliUploaders.length }) }}</span>
         <span v-if="showsTracks && event.tracks?.length" class="event-card__tag-pill">{{ event.tracks.length }}{{ t('common.tracksUnit') }}</span>
         <span v-for="tag in event.tags" :key="tag" class="event-card__tag-pill">{{ tag }}</span>
         <span v-if="event.photos?.length" class="event-card__tag-pill">{{ event.photos.length }}{{ t('common.photosUnit') }}</span>

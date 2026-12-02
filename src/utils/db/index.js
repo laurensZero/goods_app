@@ -126,6 +126,7 @@ const CREATE_EVENTS_TABLE_SQL = `
     tracks     TEXT DEFAULT '[]',
     linkedGoodsIds TEXT DEFAULT '[]',
     tags       TEXT DEFAULT '[]',
+    bilibiliUploaders TEXT DEFAULT '[]',
     deleted    INTEGER DEFAULT 0,
     createdAt  INTEGER DEFAULT 0,
     updatedAt  INTEGER DEFAULT 0
@@ -286,6 +287,7 @@ const EVENTS_REQUIRED_COLUMNS = [
   ['tracks', "TEXT DEFAULT '[]'"],
   ['linkedGoodsIds', "TEXT DEFAULT '[]'"],
   ['tags', "TEXT DEFAULT '[]'"],
+  ['bilibiliUploaders', "TEXT DEFAULT '[]'"],
   ['deleted', 'INTEGER DEFAULT 0'],
   ['createdAt', 'INTEGER DEFAULT 0'],
   ['updatedAt', 'INTEGER DEFAULT 0']
@@ -456,7 +458,7 @@ function goodsRecordToValues(record) {
   return [record.id, record.name, record.category, record.ip, record.goodsId, record.isWishlist, record.charsStr, record.tagsStr, record.storageLocation, record.variant, record.size, record.price, record.actualPrice, record.acquiredAt, record.saleAt, record.saleReminderEnabled, record.saleReminderOffsetsStr, record.currency, record.actualPriceCurrency, record.unitDatesStr, record.unitPricesStr, record.unitCharactersStr, record.unitCollectStatusStr, record.imagesStr, record.tracksStr, record.note, record.qty, record.pts, record.ts, record.collectStatus, record.shippingFee, record.shippingEventsStr, record.sellPrice, record.sellPlatform, record.sellFee, record.sellDate, record.unitSaleInfoStr, record.statusTimelineStr, record.manualOrdersStr, record.customFieldsStr, record.starred, record.trashed, record.deletedAt]
 }
 
-const EVENTS_INSERT_SQL = 'INSERT OR REPLACE INTO events (id,name,type,dates,location,city,latitude,longitude,description,coverImage,coverImageData,photos,ticketPrice,ticketType,seatInfo,dayTicketList,dayLocations,otherExpenses,tracks,linkedGoodsIds,tags,deleted,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+const EVENTS_INSERT_SQL = 'INSERT OR REPLACE INTO events (id,name,type,dates,location,city,latitude,longitude,description,coverImage,coverImageData,photos,ticketPrice,ticketType,seatInfo,dayTicketList,dayLocations,otherExpenses,tracks,linkedGoodsIds,tags,bilibiliUploaders,deleted,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
 
 const RECHARGE_INSERT_SQL = 'INSERT OR REPLACE INTO recharge_records (id,game,itemName,amount,chargedAt,note,image,deleted,updatedAt) VALUES (?,?,?,?,?,?,?,?,?)'
 
@@ -479,7 +481,7 @@ function prepareEventValues(event) {
     id, name = '', type = '', dates = [],
     location = '', city = '', latitude = '', longitude = '', description = '', coverImage = '',
     coverImageData = {},
-    photos = [], ticketPrice = '', ticketType = '', seatInfo = '', dayTicketList = [], dayLocations = [], otherExpenses = [], tracks = [], linkedGoodsIds = [], tags = [],
+    photos = [], ticketPrice = '', ticketType = '', seatInfo = '', dayTicketList = [], dayLocations = [], otherExpenses = [], tracks = [], linkedGoodsIds = [], tags = [], bilibiliUploaders = [],
     deleted = false,
     createdAt, updatedAt
   } = event
@@ -492,9 +494,10 @@ function prepareEventValues(event) {
   const tracksStr = JSON.stringify(Array.isArray(tracks) ? tracks : [])
   const linkedGoodsStr = JSON.stringify(Array.isArray(linkedGoodsIds) ? linkedGoodsIds : [])
   const tagsStr = JSON.stringify(Array.isArray(tags) ? tags : [])
+  const bilibiliUploadersStr = JSON.stringify(Array.isArray(bilibiliUploaders) ? bilibiliUploaders : [])
   const ts = updatedAt || Date.now()
   const created = createdAt || ts
-  return [id, name, type, datesStr, location, city, latitude, longitude, description, coverImage, coverImageDataStr, photosStr, ticketPrice, ticketType, seatInfo, dayTicketListStr, dayLocationsStr, otherExpensesStr, tracksStr, linkedGoodsStr, tagsStr, deleted ? 1 : 0, created, ts]
+  return [id, name, type, datesStr, location, city, latitude, longitude, description, coverImage, coverImageDataStr, photosStr, ticketPrice, ticketType, seatInfo, dayTicketListStr, dayLocationsStr, otherExpensesStr, tracksStr, linkedGoodsStr, tagsStr, bilibiliUploadersStr, deleted ? 1 : 0, created, ts]
 }
 
 async function _getSchemaVersion() {
@@ -815,6 +818,7 @@ export async function getEvents() {
         tracks: parseJsonArray(r.tracks),
         linkedGoodsIds: parseJsonArray(r.linkedGoodsIds),
         tags: parseJsonArray(r.tags),
+        bilibiliUploaders: parseJsonArray(r.bilibiliUploaders),
         deleted: Boolean(r.deleted),
         createdAt: Number(r.createdAt) || 0,
         updatedAt: Number(r.updatedAt) || 0

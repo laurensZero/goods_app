@@ -465,4 +465,16 @@ export const MIGRATIONS = [
       }
     }
   },
+  {
+    version: 27,
+    description: 'Add events.bilibiliUploaders JSON (Bilibili uploaders met at the event)',
+    up: async (db) => {
+      // 活动中见到的 B 站 UP 主 UID 列表；资料字段由详情页本机缓存维护。
+      // UID 随 events 行同步到云端 bilibili_uploaders 列；老库缺列由 _ensureTableColumns 兜底。
+      const cols = await db.getTableColumns('events')
+      if (!cols.has('bilibiliUploaders')) {
+        await db.run("ALTER TABLE events ADD COLUMN bilibiliUploaders TEXT DEFAULT '[]'")
+      }
+    }
+  },
 ]

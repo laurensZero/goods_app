@@ -138,6 +138,15 @@ export type GoodsFormState = Omit<GoodsItem, 'id' | 'updatedAt' | 'coverImage'>
 export type TrashGoodsItem = GoodsItem & { deletedAt: string }
 
 /** 活动对象 */
+export interface BilibiliUploader {
+  mid: string
+  name?: string
+  avatar?: string
+  sign?: string
+  fans?: number
+  official?: string
+}
+
 export interface EventItem {
   id: string
   name: string
@@ -160,6 +169,7 @@ export interface EventItem {
   tracks: TrackItem[]
   linkedGoodsIds: string[]
   tags: string[]
+  bilibiliUploaders: BilibiliUploader[]
   createdAt: number
   updatedAt: number
 }

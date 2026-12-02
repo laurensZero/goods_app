@@ -101,6 +101,54 @@
             </article>
           </section>
 
+          <section v-if="uploaderList.length > 0" class="uploader-section">
+            <div class="section-head">
+              <p class="section-label">Bilibili</p>
+              <h2 class="section-title">{{ t('events.detail.uploaders') }}</h2>
+            </div>
+
+            <div class="uploader-grid">
+              <a
+                v-for="uploader in uploaderList"
+                :key="uploader.mid"
+                href="#"
+                class="uploader-card"
+                role="link"
+                :aria-label="t('events.detail.openUploaderSpace', { name: uploaderDisplayName(uploader) })"
+                @click.prevent="openUploaderSpace(uploader)"
+              >
+                <img
+                  v-if="uploader.avatar"
+                  class="uploader-card__avatar"
+                  :src="uploader.avatar"
+                  :alt="uploaderDisplayName(uploader)"
+                  referrerpolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span v-else class="uploader-card__avatar uploader-card__avatar--fallback">
+                  {{ uploaderDisplayName(uploader).charAt(0) }}
+                </span>
+
+                <span class="uploader-card__body">
+                  <strong class="uploader-card__name">{{ uploaderDisplayName(uploader) }}</strong>
+                  <span class="uploader-card__meta">
+                    UID {{ uploader.mid }}
+                    <template v-if="uploader.fans > 0">
+                      · {{ t('events.detail.uploaderFans', { count: formatUploaderFans(uploader.fans) }) }}
+                    </template>
+                  </span>
+                  <span v-if="uploader.official" class="uploader-card__official">{{ uploader.official }}</span>
+                  <span v-if="uploader.sign" class="uploader-card__sign">{{ uploader.sign }}</span>
+                </span>
+
+                <svg class="uploader-card__arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M9 6l6 6-6 6" />
+                </svg>
+              </a>
+            </div>
+          </section>
+
           <section v-if="showExpenseSection" class="expense-section">
             <div class="section-head">
               <p class="section-label">{{ t('events.detail.expenses') }}</p>
@@ -248,6 +296,7 @@ import { formatEventDateDisplay, resolveEventDates } from '@/utils/events/eventD
 import { getDayLocationList, hasDayLocationOverride } from '@/utils/events/dayLocations'
 import { getCoverTone } from '@/utils/goods/coverTone'
 import { usePresetsStore } from '@/stores/presets'
+import { mergeBilibiliUploaderProfile, refreshBilibiliUploaderProfiles as refreshCachedBilibiliUploaderProfiles } from '@/utils/bilibili/profileCache'
 
 defineOptions({ name: 'EventDetailView' })
 
@@ -265,7 +314,7 @@ const route = useRoute()
 const eventsStore = useEventsStore()
 const goodsStore = useGoodsStore()
 const presets = usePresetsStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const pageBodyRef = ref(null)
 const coverCardRef = ref(null)
 const eventDisplayReady = ref(true)
@@ -347,6 +396,48 @@ const dateDisplay = computed(() => {
 const linkedGoodsList = computed(() =>
   (event.value?.linkedGoodsIds || []).map((id) => goodsStore.getById(id)).filter(Boolean)
 )
+const uploaderList = ref([])
+let uploaderRefreshRequestId = 0
+
+function uploaderDisplayName(uploader) {
+  const name = String(uploader?.name || '').trim()
+  return name || (uploader?.mid ? `UID ${uploader.mid}` : 'Bilibili')
+}
+
+async function refreshUploaderProfiles() {
+  const requestId = ++uploaderRefreshRequestId
+  const identities = Array.isArray(event.value?.bilibiliUploaders) ? event.value.bilibiliUploaders : []
+  uploaderList.value = identities.map((item) => mergeBilibiliUploaderProfile(item)).filter(Boolean)
+  if (identities.length === 0) return
+
+  const refreshed = await refreshCachedBilibiliUploaderProfiles(identities)
+  if (requestId !== uploaderRefreshRequestId) return
+  uploaderList.value = refreshed.filter(Boolean)
+}
+
+watch(
+  () => event.value?.bilibiliUploaders,
+  () => { void refreshUploaderProfiles() },
+  { immediate: true }
+)
+
+const uploaderNumberFormatter = computed(() => {
+  try {
+    return new Intl.NumberFormat(locale.value || undefined)
+  } catch {
+    return new Intl.NumberFormat()
+  }
+})
+
+function formatUploaderFans(count) {
+  return uploaderNumberFormatter.value.format(Math.max(0, Number(count) || 0))
+}
+
+function openUploaderSpace(uploader) {
+  const mid = String(uploader?.mid || '').trim()
+  if (!/^\d{1,20}$/.test(mid)) return
+  window.open(`https://space.bilibili.com/${mid}`, '_blank', 'noopener,noreferrer')
+}
 const linkedGoodsImageUrls = computed(() => (
   linkedGoodsList.value.map((goods) => String(goods?.coverImage || '').trim()).filter(Boolean)
 ))
@@ -564,6 +655,9 @@ const infoItems = computed(() => {
   if (linkedGoodsList.value.length > 0) {
     items.push({ label: t('events.detail.linkedGoodsCount'), value: `${linkedGoodsList.value.length} ${t('common.items')}` })
   }
+  if (uploaderList.value.length > 0) {
+    items.push({ label: t('events.detail.uploaders'), value: `${uploaderList.value.length} ${t('common.items')}` })
+  }
   if (event.value.tags?.length) {
     items.push({ label: t('events.detail.tags'), value: tagsDisplay.value })
   }
@@ -633,6 +727,7 @@ onMounted(async () => {
     await eventsStore.init()
   }
   await refresh()
+  await refreshUploaderProfiles()
   await restoreViewState()
   preloadLinkedGoodsImages()
   preloadEventPhotos()
@@ -670,6 +765,7 @@ onActivated(async () => {
   lockDetailEntryScrollLock()
   galleryReady.value = false
   await restoreViewState()
+  await refreshUploaderProfiles()
   preloadLinkedGoodsImages()
   preloadEventPhotos()
   
@@ -1088,8 +1184,95 @@ function tryPlayLinkedGoodsBackHero() {
 .info-section,
 .note-section,
 .track-section,
-.linked-section {
+.linked-section,
+.uploader-section {
   margin-top: 18px;
+}
+
+.uploader-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.uploader-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--radius-large);
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow);
+  color: var(--app-text);
+  text-decoration: none;
+  transition: transform 160ms ease;
+}
+
+.uploader-card:active {
+  transform: scale(0.98);
+}
+
+.uploader-card__avatar {
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--app-surface-soft);
+}
+
+.uploader-card__avatar--fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--app-text-secondary);
+  font-size: var(--font-title);
+  font-weight: 700;
+}
+
+.uploader-card__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.uploader-card__name {
+  font-size: var(--font-body-lg);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uploader-card__meta,
+.uploader-card__official,
+.uploader-card__sign {
+  color: var(--app-text-tertiary);
+  font-size: var(--font-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uploader-card__official {
+  color: #f08a24;
+}
+
+.uploader-card__sign {
+  color: var(--app-text-secondary);
+}
+
+.uploader-card__arrow {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  stroke: var(--app-text-tertiary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .section-head {
@@ -1532,6 +1715,10 @@ function tryPlayLinkedGoodsBackHero() {
 
   .linked-goods-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .uploader-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

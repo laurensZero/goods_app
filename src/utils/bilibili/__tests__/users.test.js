@@ -1,0 +1,150 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+
+vi.mock('@/utils/bilibili/api', () => ({
+  biliJson: vi.fn(),
+  biliSearchJson: vi.fn(),
+  getWbiQuery: vi.fn()
+}))
+
+import { biliJson, biliSearchJson, getWbiQuery } from '@/utils/bilibili/api'
+import {
+  fetchBilibiliUploader,
+  normalizeBilibiliUploader,
+  normalizeBilibiliUploaderIds,
+  normalizeBilibiliUploaderList,
+  parseBilibiliUid,
+  searchBilibiliUploaders
+} from '@/utils/bilibili/users'
+
+beforeEach(() => {
+  vi.clearAllMocks()
+})
+
+describe('parseBilibiliUid', () => {
+  it('accepts numeric UIDs and space links', () => {
+    expect(parseBilibiliUid('123456')).toBe('123456')
+    expect(parseBilibiliUid(' https://space.bilibili.com/946974?spm_id_from=333 ')).toBe('946974')
+    expect(parseBilibiliUid('space.bilibili.com/2')).toBe('2')
+  })
+
+  it('rejects unrelated input', () => {
+    expect(parseBilibiliUid('影视飓风')).toBe('')
+    expect(parseBilibiliUid('https://www.bilibili.com/video/BV1xx411c7mD')).toBe('')
+    expect(parseBilibiliUid('')).toBe('')
+  })
+})
+
+describe('normalizeBilibiliUploader', () => {
+  it('normalizes card and search shapes', () => {
+    expect(normalizeBilibiliUploader({
+      mid: 946974,
+      name: '影视飓风',
+      face: 'http://i2.hdslb.com/bfs/face/a.jpg',
+      sign: '无限进步',
+      fans: 19227638,
+      official_verify: { desc: 'Bilibili 官方认证' }
+    })).toEqual({
+      mid: '946974',
+      name: '影视飓风',
+      avatar: 'https://i2.hdslb.com/bfs/face/a.jpg',
+      sign: '无限进步',
+      fans: 19227638,
+      official: 'Bilibili 官方认证'
+    })
+  })
+
+  it('strips search highlight tags and protocol-relative avatar URLs', () => {
+    expect(normalizeBilibiliUploader({
+      mid: '2',
+      uname: '<em class="keyword">碧</em>诗',
+      upic: '//i0.hdslb.com/bfs/face/b.jpg',
+      usign: 'A &amp; B',
+      fans: '123'
+    })).toMatchObject({
+      mid: '2',
+      name: '碧诗',
+      avatar: 'https://i0.hdslb.com/bfs/face/b.jpg',
+      sign: 'A & B',
+      fans: 123
+    })
+  })
+
+  it('drops invalid rows and dedupes by mid', () => {
+    expect(normalizeBilibiliUploaderList([
+      { mid: '1', name: 'A' },
+      { mid: '1', name: 'A2' },
+      { mid: '', name: 'B' },
+      { mid: '2', name: '' },
+      { mid: '3', name: 'C' }
+    ]).map((item) => item.mid)).toEqual(['1', '3'])
+  })
+
+  it('keeps only UID at the event sync boundary', () => {
+    expect(normalizeBilibiliUploaderIds([
+      { mid: 1, name: 'A', fans: 99 },
+      { mid: '1', name: 'A2' },
+      { uid: 2, avatar: 'https://example.com/a.jpg' },
+      '3',
+      { mid: 'bad', name: 'Invalid' }
+    ])).toEqual([{ mid: '1' }, { mid: '2' }, { mid: '3' }])
+  })
+})
+
+describe('fetchBilibiliUploader', () => {
+  it('loads a card by UID', async () => {
+    biliJson.mockResolvedValueOnce({
+      card: { mid: '2', name: '碧诗', face: 'https://i0.hdslb.com/a.jpg', fans: 1 }
+    })
+
+    await expect(fetchBilibiliUploader('space.bilibili.com/2')).resolves.toMatchObject({
+      mid: '2',
+      name: '碧诗'
+    })
+    expect(biliJson).toHaveBeenCalledWith('/x/web-interface/card', { mid: '2' })
+  })
+
+  it('rejects invalid UIDs before calling the API', async () => {
+    await expect(fetchBilibiliUploader('not-a-uid')).rejects.toThrow('invalid-uid')
+    expect(biliJson).not.toHaveBeenCalled()
+  })
+
+  it('throws not-found when the card is empty', async () => {
+    biliJson.mockResolvedValueOnce({ card: null })
+    await expect(fetchBilibiliUploader('999')).rejects.toThrow('not-found')
+  })
+
+  it('maps the API -404 message to not-found', async () => {
+    biliJson.mockRejectedValueOnce(new Error('啥都木有'))
+    await expect(fetchBilibiliUploader('999999999999')).rejects.toThrow('not-found')
+  })
+})
+
+describe('searchBilibiliUploaders', () => {
+  it('signs the user search with dm fingerprint params and maps results', async () => {
+    getWbiQuery.mockResolvedValueOnce('signed=1')
+    biliSearchJson.mockResolvedValueOnce({
+      code: 0,
+      data: {
+        result: [
+          { mid: 946974, uname: '<em>影视</em>飓风', upic: '//i0.hdslb.com/a.jpg', fans: 100 },
+          { mid: 946974, uname: '重复项' }
+        ]
+      }
+    })
+
+    const result = await searchBilibiliUploaders('影视飓风', 5)
+    expect(result).toHaveLength(1)
+    expect(result[0]).toMatchObject({ mid: '946974', name: '影视飓风' })
+
+    const params = getWbiQuery.mock.calls[0][0]
+    expect(params).toMatchObject({ search_type: 'bili_user', keyword: '影视飓风', page: 1, page_size: 5 })
+    expect(params.dm_img_str).toBeTruthy()
+    expect(params.dm_img_inter).toContain('"ds"')
+    expect(biliSearchJson).toHaveBeenCalledWith('signed=1')
+  })
+
+  it('returns an empty list for blank keywords', async () => {
+    await expect(searchBilibiliUploaders('   ')).resolves.toEqual([])
+    expect(getWbiQuery).not.toHaveBeenCalled()
+  })
+})

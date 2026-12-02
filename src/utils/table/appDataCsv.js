@@ -60,7 +60,7 @@ export const CSV_SCHEMAS = {
     'id', 'name', 'type', 'dates', 'location', 'city',
     'latitude', 'longitude', 'description', 'coverImage',
     'ticketPrice', 'ticketType', 'seatInfo',
-    'dayTicketList', 'dayLocations', 'otherExpenses', 'tracks', 'linkedGoodsIds', 'tags',
+    'dayTicketList', 'dayLocations', 'otherExpenses', 'tracks', 'linkedGoodsIds', 'tags', 'bilibiliUploaders',
     'deleted', 'createdAt', 'updatedAt'
   ],
   event_tracks: [

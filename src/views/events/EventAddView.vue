@@ -482,6 +482,50 @@
                           ></textarea>
                           <MarkdownPreviewCard :content="form.description" :title="t('import.livePreview')" />
                         </label>
+
+                        <div class="field field--full">
+                          <span class="field-label">{{ t('events.addEdit.uploaders') }}</span>
+                          <div v-if="form.bilibiliUploaders.length > 0" class="linked-goods uploader-list">
+                            <div
+                              v-for="uploader in form.bilibiliUploaders"
+                              :key="uploader.mid"
+                              class="linked-goods__item uploader-list__item"
+                            >
+                              <img
+                                v-if="uploader.avatar"
+                                class="linked-goods__thumb linked-goods__thumb--round"
+                                :src="uploader.avatar"
+                                :alt="uploaderDisplayName(uploader)"
+                                referrerpolicy="no-referrer"
+                                loading="lazy"
+                                decoding="async"
+                              />
+                              <span v-else class="linked-goods__thumb linked-goods__thumb--round linked-goods__thumb--fallback">
+                                {{ uploaderDisplayName(uploader).charAt(0) }}
+                              </span>
+                              <span class="linked-goods__name uploader-list__name">
+                                {{ uploaderDisplayName(uploader) }}
+                                <span class="uploader-list__uid">UID {{ uploader.mid }}</span>
+                              </span>
+                              <button
+                                type="button"
+                                class="linked-goods__remove"
+                                :aria-label="t('events.addEdit.removeUploader')"
+                                @click="removeUploader(uploader.mid)"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </div>
+                          <button type="button" class="outline-action" @click="showUploaderSheet = true">
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                              <path d="M12 5V19" />
+                              <path d="M5 12H19" />
+                            </svg>
+                            <span>{{ form.bilibiliUploaders.length > 0 ? t('events.addEdit.continueAddUploader') : t('events.addEdit.addUploader') }}</span>
+                          </button>
+                          <span class="field-hint">{{ t('events.addEdit.uploadersHint') }}</span>
+                        </div>
                       </div>
                     </div>
                   </section>
@@ -513,6 +557,12 @@
       v-model="showEventDateSheet"
       :dates="form.dates"
       @confirm="onEventDateConfirm"
+    />
+
+    <EventBilibiliUploaderSheet
+      v-model="showUploaderSheet"
+      :selected="form.bilibiliUploaders"
+      @select="addUploader"
     />
 
     <QuickImageEditorDialog
@@ -566,6 +616,7 @@ import { consumeImportPrefill, buildImportFormPatch } from '@/utils/events/event
 import { showGlobalToast } from '@/utils/globalToast'
 import NavBar from '@/components/common/NavBar.vue'
 import EventDateSheet from '@/components/events/EventDateSheet.vue'
+import EventBilibiliUploaderSheet from '@/components/events/EventBilibiliUploaderSheet.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import TagInput from '@/components/common/TagInput.vue'
 import DangerConfirmDialog from '@/components/common/DangerConfirmDialog.vue'
@@ -579,6 +630,7 @@ import { scrollToTopAnimated } from '@/utils/scrollToTopAnimated'
 import { resizeTextarea } from '@/utils/textarea'
 import QuickImageEditorDialog from '@/components/image/QuickImageEditorDialog.vue'
 import QuickPresetCreator from '@/components/preset/QuickPresetCreator.vue'
+import { cacheBilibiliUploaderProfile, mergeBilibiliUploaderProfile } from '@/utils/bilibili/profileCache'
 
 defineOptions({ name: 'EventAddView' })
 
@@ -654,7 +706,8 @@ const form = reactive({
   dayLocations: [],
   otherExpenses: [],
   linkedGoodsIds: [],
-  tags: []
+  tags: [],
+  bilibiliUploaders: []
 })
 
 const formBaseline = ref('')
@@ -680,7 +733,8 @@ function serializeEventFormSnapshot() {
     dayLocations: form.dayLocations,
     otherExpenses: form.otherExpenses,
     linkedGoodsIds: form.linkedGoodsIds,
-    tags: form.tags
+    tags: form.tags,
+    bilibiliUploaders: form.bilibiliUploaders
   })
 }
 
@@ -822,6 +876,7 @@ const dayTicketPanelRef = ref(null)
 const dayCount = computed(() => parseDayCount(form.dates))
 
 const showEventDateSheet = ref(false)
+const showUploaderSheet = ref(false)
 
 const eventDateDisplay = computed(() => formatEventDateDisplay(
   form.dates,
@@ -1069,7 +1124,8 @@ function buildDraftPayload() {
       dayLocations: Array.isArray(form.dayLocations) ? form.dayLocations.map((item) => ({ ...item })) : [],
       otherExpenses: Array.isArray(form.otherExpenses) ? form.otherExpenses.map((item) => ({ ...item })) : [],
       linkedGoodsIds: Array.isArray(form.linkedGoodsIds) ? [...form.linkedGoodsIds] : [],
-      tags: Array.isArray(form.tags) ? [...form.tags] : []
+      tags: Array.isArray(form.tags) ? [...form.tags] : [],
+      bilibiliUploaders: Array.isArray(form.bilibiliUploaders) ? form.bilibiliUploaders.map((item) => ({ ...item })) : []
     }
   }
 }
@@ -1105,6 +1161,9 @@ function applyFormSnapshot(snapshot) {
   form.otherExpenses = Array.isArray(snapshot.otherExpenses) ? snapshot.otherExpenses.map((item) => normalizeOtherExpenseRow(item)) : []
   form.linkedGoodsIds = Array.isArray(snapshot.linkedGoodsIds) ? [...snapshot.linkedGoodsIds] : []
   form.tags = Array.isArray(snapshot.tags) ? [...snapshot.tags] : []
+  form.bilibiliUploaders = Array.isArray(snapshot.bilibiliUploaders)
+    ? snapshot.bilibiliUploaders.map((item) => mergeBilibiliUploaderProfile(item)).filter(Boolean)
+    : []
   cityDetected.value = form.city
 }
 
@@ -1249,6 +1308,9 @@ async function loadEditData() {
   form.otherExpenses = Array.isArray(existing.otherExpenses) ? existing.otherExpenses.map((item) => normalizeOtherExpenseRow(item)) : []
   form.linkedGoodsIds = existing.linkedGoodsIds ? [...existing.linkedGoodsIds] : []
   form.tags = existing.tags ? [...existing.tags] : []
+  form.bilibiliUploaders = Array.isArray(existing.bilibiliUploaders)
+    ? existing.bilibiliUploaders.map((item) => mergeBilibiliUploaderProfile(item)).filter(Boolean)
+    : []
 }
 
 function validateName() {
@@ -1484,6 +1546,24 @@ function removePhoto(index) {
 
 function removeLinkedGoods(id) {
   form.linkedGoodsIds = form.linkedGoodsIds.filter((gid) => gid !== id)
+}
+
+function addUploader(uploader) {
+  const mid = String(uploader?.mid || '').trim()
+  if (!mid) return
+  cacheBilibiliUploaderProfile({ ...uploader, mid })
+  if (form.bilibiliUploaders.some((item) => String(item?.mid || '') === mid)) return
+  form.bilibiliUploaders = [...form.bilibiliUploaders, { ...uploader, mid }]
+}
+
+function uploaderDisplayName(uploader) {
+  const name = String(uploader?.name || '').trim()
+  return name || (uploader?.mid ? `UID ${uploader.mid}` : 'Bilibili')
+}
+
+function removeUploader(mid) {
+  const normalizedMid = String(mid || '').trim()
+  form.bilibiliUploaders = form.bilibiliUploaders.filter((item) => String(item?.mid || '') !== normalizedMid)
 }
 
 async function openGoodsPicker() {
@@ -2395,6 +2475,31 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.linked-goods__thumb--round {
+  border-radius: 50%;
+}
+
+.linked-goods__thumb--fallback {
+  font-size: var(--font-body-lg);
+}
+
+.uploader-list__item {
+  align-items: center;
+}
+
+.uploader-list__name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.uploader-list__uid {
+  color: var(--app-text-tertiary);
+  font-size: var(--font-small);
+  font-weight: 400;
 }
 
 .linked-goods__remove {

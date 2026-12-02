@@ -377,6 +377,20 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/bilibili-api/, ''),
         headers: {
           Referer: 'https://www.bilibili.com/'
+        },
+        configure: (proxy) => {
+          // 搜索 / 用户名片接口对无 Cookie 的请求更容易 412；补一个伪浏览器会话
+          proxy.on('proxyReq', (proxyReq) => {
+            if (!proxyReq.getHeader('cookie')) {
+              const buvid3 = `${Math.random().toString(16).slice(2, 18).padEnd(16, '0')}infoc`
+              proxyReq.setHeader('cookie', `buvid3=${buvid3}; b_nut=${Math.floor(Date.now() / 1000)}`)
+            }
+            proxyReq.setHeader('origin', 'https://www.bilibili.com')
+            proxyReq.setHeader(
+              'user-agent',
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36'
+            )
+          })
         }
       },
       '/mihoyo-static': {

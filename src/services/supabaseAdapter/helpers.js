@@ -5,6 +5,7 @@ import { camelToSnake, toSnakeCase } from '@/utils/sync/columnMapping'
 import { asyncBuildComparableRecordMap, getItemTimestamp, resolveGoodsTrashMaps } from '@/utils/sync/shared'
 import { withRetry } from '@/services/sync/syncRetry'
 import i18n from '@/locales'
+import { normalizeBilibiliUploaderIds } from '@/utils/bilibili/users'
 
 // ── Column definitions ──
 
@@ -42,9 +43,9 @@ export const GOODS_GROUP_ITEM_SELECT_COLS = [...GOODS_GROUP_ITEM_BUSINESS_KEYS.m
 
 // events：业务字段。JSONB 数组字段额外登记在 EVENT_JSON_KEYS（reader 拉回后自动
 // safeParseJsonArray）；coverImageData 是对象，由 reader 单独处理，不在此列
-export const EVENT_BUSINESS_KEYS = ['id', 'name', 'type', 'dates', 'location', 'city', 'latitude', 'longitude', 'description', 'coverImage', 'coverImageData', 'photos', 'ticketPrice', 'ticketType', 'seatInfo', 'dayTicketList', 'dayLocations', 'otherExpenses', 'tracks', 'linkedGoodsIds', 'tags', 'deleted']
+export const EVENT_BUSINESS_KEYS = ['id', 'name', 'type', 'dates', 'location', 'city', 'latitude', 'longitude', 'description', 'coverImage', 'coverImageData', 'photos', 'ticketPrice', 'ticketType', 'seatInfo', 'dayTicketList', 'dayLocations', 'otherExpenses', 'tracks', 'linkedGoodsIds', 'tags', 'bilibiliUploaders', 'deleted']
 export const EVENT_COLS = [...EVENT_BUSINESS_KEYS, 'syncedBy', 'userId']
-export const EVENT_JSON_KEYS = ['photos', 'dates', 'dayTicketList', 'dayLocations', 'otherExpenses', 'tracks', 'linkedGoodsIds', 'tags']
+export const EVENT_JSON_KEYS = ['photos', 'dates', 'dayTicketList', 'dayLocations', 'otherExpenses', 'tracks', 'linkedGoodsIds', 'tags', 'bilibiliUploaders']
 export const EVENT_SELECT_COLS = [...EVENT_BUSINESS_KEYS.map(camelToSnake), 'updated_at', 'created_at', 'user_id'].join(', ')
 
 // batch_drafts：批量添加草稿（collection / wishlist 两槽）。
@@ -299,6 +300,8 @@ export function toEventRows(items, deviceIdRef, userId, isTrash = false) {
   return items.map(item => toSnakeCase({
     ...pickCols(item, EVENT_COLS),
     dates: Array.isArray(item?.dates) ? item.dates : [],
+    // 云端只同步 B 站 UID，避免资料变化把整条活动反复标脏并覆盖本机缓存。
+    bilibiliUploaders: normalizeBilibiliUploaderIds(item?.bilibiliUploaders),
     deleted: isTrash ? 1 : (Number(item?.deleted) || 0),
     updatedAt: toTimestamp(item.updatedAt),
     createdAt: toTimestamp(item.createdAt),
