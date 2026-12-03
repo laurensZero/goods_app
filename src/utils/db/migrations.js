@@ -477,4 +477,16 @@ export const MIGRATIONS = [
       }
     }
   },
+  {
+    version: 28,
+    description: 'Add events.rating JSON (event self-rating scores and notes)',
+    up: async (db) => {
+      // 活动自评：{ scores: { <dim>: 0-10 }, na: string[], note, highlights, pitfalls, revisit, ratedAt }。
+      // 综合分由 utils/events/rating.js 实时计算，不入库；老库缺列由 _ensureTableColumns 兜底。
+      const cols = await db.getTableColumns('events')
+      if (!cols.has('rating')) {
+        await db.run("ALTER TABLE events ADD COLUMN rating TEXT DEFAULT '{}'")
+      }
+    }
+  },
 ]

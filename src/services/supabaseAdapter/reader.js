@@ -156,6 +156,8 @@ export function createReader({ getDb, trackSyncStep, userIdRef, deviceIdRef }) {
         item.createdAt = normalizeTimestamp(item.createdAt)
         item.coverImageData = safeParseJsonArray(item.coverImageData) || {}
         if (typeof item.coverImageData !== 'object') item.coverImageData = {}
+        // rating 是 JSON 对象（不是数组），单独解析，避免被数组解析器清空
+        item.rating = safeParseJsonObject(item.rating)
         parseEventJsonKeys(item)
         return item
       })

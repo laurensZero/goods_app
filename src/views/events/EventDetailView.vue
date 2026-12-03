@@ -90,6 +90,12 @@
             </div>
           </section>
 
+          <EventRatingSection
+            v-model:sheet-open="showRatingSheet"
+            :rating="event.rating"
+            @save="handleSaveRating"
+          />
+
           <section v-if="event.description" class="note-section">
             <div class="section-head">
               <p class="section-label">{{ t('events.detail.additionalInfo') }}</p>
@@ -276,6 +282,7 @@ import DangerConfirmDialog from '@/components/common/DangerConfirmDialog.vue'
 import NavBar from '@/components/common/NavBar.vue'
 import LazyCachedImage from '@/components/image/LazyCachedImage.vue'
 import BilibiliUploaderAvatar from '@/components/events/BilibiliUploaderAvatar.vue'
+import EventRatingSection from '@/components/events/EventRatingSection.vue'
 import PhotoPreviewViewer from '@/components/image/PhotoPreviewViewer.vue'
 import { clearRouteTransitionFallback, getPendingDetailReturnPath, runWithRouteTransition, setPendingDetailReturnPath } from '@/utils/routeTransition'
 import { hasPendingEventHeroForward, hasPendingGoodsHeroBack, playEventHeroForward, playGoodsHeroBack, prepareEventHeroBack, prepareGoodsHeroForward, getHeroBackDurationMs } from '@/utils/platform/nativeGoodsHeroTransition'
@@ -319,6 +326,8 @@ let detailEntryScrollLockTimer = 0
 let galleryReadyTimer = 0
 
 const showDeleteDialog = ref(false)
+/** 活动评分面板开关；返回键由本 view 统一拦截 */
+const showRatingSheet = ref(false)
 /** 打开共享照片查看器的索引（-1 关闭）；Android 返回键据此拦截 */
 const previewPhotoIndex = ref(-1)
 const trackSectionExpanded = ref(true)
@@ -404,21 +413,9 @@ async function refreshUploaderProfiles() {
   uploaderList.value = identities.map((item) => mergeBilibiliUploaderProfile(item)).filter(Boolean)
   if (identities.length === 0) return
 
-  const missingProfile = identities.some(
-    (item) => !String(item?.name || '').trim() || !String(item?.avatar || '').trim()
-  )
   const refreshed = await refreshCachedBilibiliUploaderProfiles(identities)
   if (requestId !== uploaderRefreshRequestId) return
   uploaderList.value = refreshed.filter(Boolean)
-
-  // 旧数据/跨设备同步来的行只有 UID：补全一次快照并写回活动，
-  // 之后即使本机缓存被清、或换设备同步，也能直接显示头像。
-  if (!missingProfile || !event.value?.id) return
-  const profiles = refreshed
-    .filter((item) => item?.mid && item?.name && item?.avatar)
-    .map(({ mid, name, avatar, sign, fans, official }) => ({ mid, name, avatar, sign, fans, official }))
-  if (profiles.length === 0) return
-  await eventsStore.updateEventRecord(event.value.id, { bilibiliUploaders: profiles }).catch(() => {})
 }
 
 watch(
@@ -662,7 +659,7 @@ const infoItems = computed(() => {
     items.push({ label: t('events.detail.linkedGoodsCount'), value: `${linkedGoodsList.value.length} ${t('common.items')}` })
   }
   if (uploaderList.value.length > 0) {
-    items.push({ label: t('events.detail.uploaders'), value: `${uploaderList.value.length} ${t('common.items')}` })
+    items.push({ label: t('events.detail.uploaders'), value: `${uploaderList.value.length} ${t('events.detail.uploadersUnit')}` })
   }
   if (event.value.tags?.length) {
     items.push({ label: t('events.detail.tags'), value: tagsDisplay.value })
@@ -845,6 +842,12 @@ async function handleDelete() {
   router.replace('/events')
 }
 
+async function handleSaveRating(rating) {
+  if (!event.value?.id) return
+  // 面板关闭时自动提交，这里只落库，不再控制关闭
+  await eventsStore.updateEventRecord(event.value.id, { rating })
+}
+
 function handleEditEvent() {
   if (!event.value?.id) return
   runWithRouteTransition(
@@ -887,6 +890,10 @@ function handleBackNavigation() {
 
 function handleAndroidBackButton(event) {
   event.preventDefault()
+  if (showRatingSheet.value) {
+    showRatingSheet.value = false
+    return
+  }
   if (previewPhotoIndex.value >= 0) {
     closePhotoPreview()
     return

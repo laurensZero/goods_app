@@ -13,7 +13,7 @@ const JSON_COLUMNS = new Set([
   'characters', 'tags', 'tracks', 'photos', 'dayTicketList', 'dayLocations', 'otherExpenses',
   'linkedGoodsIds', 'unitActualPriceList', 'unitCharacterList', 'unitCollectStatusList',
   'unitAcquiredAtList', 'unitSaleInfoList', 'statusTimeline', 'saleReminderOffsets',
-  'images', 'customFields', 'dates'
+  'images', 'customFields', 'dates', 'rating'
 ])
 
 const ARRAY_SPLIT_COLUMNS = new Set(['characters', 'tags'])
@@ -60,7 +60,7 @@ export const CSV_SCHEMAS = {
     'id', 'name', 'type', 'dates', 'location', 'city',
     'latitude', 'longitude', 'description', 'coverImage',
     'ticketPrice', 'ticketType', 'seatInfo',
-    'dayTicketList', 'dayLocations', 'otherExpenses', 'tracks', 'linkedGoodsIds', 'tags', 'bilibiliUploaders',
+    'dayTicketList', 'dayLocations', 'otherExpenses', 'tracks', 'linkedGoodsIds', 'tags', 'bilibiliUploaders', 'rating',
     'deleted', 'createdAt', 'updatedAt'
   ],
   event_tracks: [

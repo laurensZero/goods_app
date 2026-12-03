@@ -101,8 +101,15 @@
           <button
             type="button"
             :class="['sort-toggle', { 'sort-toggle--asc': sortDirection === 'asc' }]"
-            :aria-label="sortDirection === 'asc' ? t('events.sortAscAria') : t('events.sortDescAria')"
-            @click="toggleSortDirection"
+            :aria-label="sortButtonLabel"
+            @click="handleSortClick"
+            @touchstart.passive="startSortLongPress"
+            @touchend="cancelSortLongPress"
+            @touchcancel="cancelSortLongPress"
+            @mousedown.left="startSortLongPress"
+            @mouseup="cancelSortLongPress"
+            @mouseleave="cancelSortLongPress"
+            @contextmenu.prevent="openSortSheet"
           >
             <svg class="sort-toggle__icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <g class="sort-toggle__group sort-toggle__group--up">
@@ -164,8 +171,39 @@
             </div>
           </section>
 
-          <section v-else :key="viewMode" class="list-shell" ref="eventsTimelineListRef">
-            <template v-if="viewMode === 'grid'">
+          <section v-else :key="sortMode === 'rating' ? 'rating' : viewMode" class="list-shell" ref="eventsTimelineListRef">
+            <template v-if="sortMode === 'rating'">
+              <section v-for="group in ratingGroups" :key="group.key" class="rating-band-section">
+                <div class="rating-band-head">
+                  <div class="rating-band-copy">
+                    <h3 class="rating-band-title">
+                      {{ group.label }}<span v-if="group.isRatingBand" class="rating-band-unit">{{ t('events.rating.scoreUnit') }}</span>
+                    </h3>
+                    <p v-if="group.hint" class="rating-band-hint">{{ group.hint }}</p>
+                  </div>
+                  <span class="rating-band-count">{{ group.items.length }} {{ t('common.events_count') }}</span>
+                </div>
+
+                <div class="event-grid">
+                  <!-- eslint-disable vue/valid-v-memo -->
+                  <EventCard
+                    v-for="event in group.items"
+                    :key="event.id"
+                    v-memo="[event, selectionMode, selectedIds.has(event.id)]"
+                    :event="event"
+                    show-rating-badge
+                    :selection-mode="selectionMode"
+                    :selected="selectedIds.has(event.id)"
+                    @long-press="enterSelectionMode"
+                    @toggle-select="toggleSelect"
+                    @open-detail="openDetail"
+                  />
+                  <!-- eslint-enable vue/valid-v-memo -->
+                </div>
+              </section>
+            </template>
+
+            <template v-else-if="viewMode === 'grid'">
               <div class="event-grid">
                 <EventCard
                   v-for="event in sortedEvents"
@@ -259,7 +297,7 @@
     <Teleport v-if="isEventsActive" to="body">
       <ScrollTopButton :show="showScrollTopButton && !selectionMode" @click="scrollToTop" />
       <TimelineMonthScrubber
-        v-if="viewMode === 'timeline' && !selectionMode && eventsStore.activeList.length > 0"
+        v-if="viewMode === 'timeline' && sortMode === 'date' && !selectionMode && eventsStore.activeList.length > 0"
         ref="eventsTimelineScrubberRef"
         :months="timelineScrubMonths"
         :enabled="isEventsActive && timelineScrubMonths.length > 0"
@@ -295,6 +333,37 @@
       @import-link="handleImportLink"
     />
 
+    <AppSheet v-model="showSortSheet" placement="auto" sheet-class="event-sort-sheet">
+      <div class="sort-sheet__panel">
+        <div class="sort-sheet__head">
+          <div>
+            <p class="sort-sheet__label">{{ t('events.sort.method') }}</p>
+            <h3 class="sort-sheet__title">{{ currentSortOption.label }}</h3>
+          </div>
+          <button class="sort-sheet__dir-btn" type="button" @click="toggleSortDirection">
+            {{ currentDirectionLabel }}
+          </button>
+        </div>
+
+        <div class="sort-sheet__options">
+          <button
+            v-for="option in eventSortOptions"
+            :key="option.value"
+            type="button"
+            :class="['sort-sheet__option', { 'sort-sheet__option--active': sortMode === option.value }]"
+            @click="selectSortMode(option.value)"
+          >
+            <span class="sort-sheet__option-name">{{ option.label }}</span>
+            <span class="sort-sheet__option-meta">
+              {{ sortDirection === 'asc' ? option.ascLabel : option.descLabel }}
+            </span>
+          </button>
+        </div>
+
+        <p class="sort-sheet__hint">{{ t('events.sort.longPressHint') }}</p>
+      </div>
+    </AppSheet>
+
     <Teleport to="body">
       <Transition name="sel-bar">
         <div v-if="selectionMode" class="event-selection-action-bar">
@@ -326,6 +395,7 @@ import SummaryCard from '@/components/common/SummaryCard.vue'
 import MhyBubbleDeco from '@/components/common/MhyBubbleDeco.vue'
 import SearchBar from '@/components/common/SearchBar.vue'
 import ScrollTopButton from '@/components/common/ScrollTopButton.vue'
+import AppSheet from '@/components/common/AppSheet.vue'
 import EventCard from '@/components/events/EventCard.vue'
 import EventCountdownCard from '@/components/events/EventCountdownCard.vue'
 import DangerConfirmDialog from '@/components/common/DangerConfirmDialog.vue'
@@ -341,6 +411,7 @@ import { addAndroidBackButtonListener } from '@/utils/platform/androidBackButton
 import { scrollToTopAnimated } from '@/utils/scrollToTopAnimated'
 import { pinyinIncludes } from '@/utils/pinyin'
 import { buildCountdownList } from '@/utils/events/countdown'
+import { computeEventRatingSummary } from '@/utils/events/rating'
 import { getFirstEventDate, resolveEventDates } from '@/utils/events/eventDates'
 import { HOME_MOTION_CSS_VARS } from '@/constants/homeMotion'
 import { clearRouteTransitionFallback, playRouteSceneSlide, runWithRouteTransition, setPendingDetailReturnPath } from '@/utils/routeTransition'
@@ -353,6 +424,9 @@ defineOptions({ name: 'EventsView' })
 const EVENT_VIEW_STORAGE_KEY = 'events-view-mode-v1'
 const EVENT_VIEW_MODES = ['grid', 'timeline', 'countdown']
 const EVENT_SORT_STORAGE_KEY = 'events-sort-direction-v1'
+const EVENT_SORT_MODE_STORAGE_KEY = 'events-sort-mode-v1'
+const EVENT_SORT_MODES = ['date', 'rating']
+const LONG_PRESS_DELAY_MS = 420
 const SELECTION_HEADER_HEIGHT = 64
 const SCROLL_TOP_ANCHOR_REASON = 'events:openDetail'
 const SCROLL_TOP_BUTTON_THRESHOLD = 900
@@ -377,6 +451,8 @@ const showScrollTopButton = ref(false)
 const searchKeyword = ref('')
 const topJumpMasking = ref(false)
 const sortDirection = ref(localStorage.getItem(EVENT_SORT_STORAGE_KEY) === 'asc' ? 'asc' : 'desc')
+const sortMode = ref(normalizeSortMode(localStorage.getItem(EVENT_SORT_MODE_STORAGE_KEY)))
+const showSortSheet = ref(false)
 const viewMode = ref(normalizeViewMode(localStorage.getItem(EVENT_VIEW_STORAGE_KEY)))
 const selectionHeaderTop = ref(0)
 let topJumpMaskTimer = 0
@@ -384,6 +460,8 @@ let eventBackHeroRetryRaf = 0
 let eventBackHeroDeferredRestoreTimer = 0
 let removeAndroidBackListener = null
 let lastDetailNavigationTime = 0
+let sortLongPressTimer = 0
+let suppressNextSortClick = false
 
 function handleAndroidBackButton(event) {
   if (eventsTimelineScrubberRef.value?.consumeBack?.()) {
@@ -414,6 +492,10 @@ function normalizeViewMode(value) {
   return EVENT_VIEW_MODES.includes(value) ? value : 'grid'
 }
 
+function normalizeSortMode(value) {
+  return EVENT_SORT_MODES.includes(value) ? value : 'date'
+}
+
 function setViewMode(nextMode) {
   viewMode.value = normalizeViewMode(nextMode)
   localStorage.setItem(EVENT_VIEW_STORAGE_KEY, viewMode.value)
@@ -422,6 +504,33 @@ function setViewMode(nextMode) {
 function toggleViewMode(mode) {
   setViewMode(viewMode.value === mode ? 'grid' : mode)
 }
+
+const eventSortOptions = computed(() => [
+  {
+    value: 'date',
+    label: t('events.sort.date'),
+    descLabel: t('events.sort.dateDesc'),
+    ascLabel: t('events.sort.dateAsc')
+  },
+  {
+    value: 'rating',
+    label: t('events.sort.rating'),
+    descLabel: t('events.sort.ratingDesc'),
+    ascLabel: t('events.sort.ratingAsc')
+  }
+])
+
+const currentSortOption = computed(() => (
+  eventSortOptions.value.find((option) => option.value === sortMode.value) || eventSortOptions.value[0]
+))
+
+const currentDirectionLabel = computed(() => (
+  sortDirection.value === 'asc' ? currentSortOption.value.ascLabel : currentSortOption.value.descLabel
+))
+
+const sortButtonLabel = computed(() => (
+  `${currentSortOption.value.label} · ${currentDirectionLabel.value}`
+))
 
 // ── 工具栏按钮微动效（时钟指针旋转 / 沙漏翻转漏沙）──
 
@@ -513,34 +622,36 @@ const filteredEvents = computed(() => {
   })
 })
 
+function getEventSortTime(event) {
+  const first = getFirstEventDate(event)
+  if (first) {
+    const d = new Date(first.replace(/-/g, '/'))
+    if (!Number.isNaN(d.getTime())) return d.getTime()
+  }
+  return event?.createdAt || 0
+}
+
+function compareEventsByDate(left, right) {
+  const tA = getEventSortTime(left)
+  const tB = getEventSortTime(right)
+  if (tA !== tB) return sortDirection.value === 'asc' ? tA - tB : tB - tA
+  // 同一天内按创建时间排，避免编辑保存（updatedAt 变化）导致顺序漂移
+  const dir = sortDirection.value === 'asc' ? 1 : -1
+  const cA = left.createdAt || 0
+  const cB = right.createdAt || 0
+  if (cA !== cB) return (cA - cB) * dir
+  const uA = left.updatedAt || 0
+  const uB = right.updatedAt || 0
+  if (uA !== uB) return (uA - uB) * dir
+  const nA = String(left.name || '')
+  const nB = String(right.name || '')
+  if (nA !== nB) return nA.localeCompare(nB)
+  return String(left.id || '').localeCompare(String(right.id || ''))
+}
+
 // Merged: sort + group into a single pass
 const groupedEventsByYear = computed(() => {
-  const getEvtTime = (evt) => {
-    const first = getFirstEventDate(evt)
-    if (first) {
-      const d = new Date(first.replace(/-/g, '/'))
-      if (!Number.isNaN(d.getTime())) return d.getTime()
-    }
-    return evt?.createdAt || 0
-  }
-
-  const sorted = [...filteredEvents.value].sort((left, right) => {
-    const tA = getEvtTime(left)
-    const tB = getEvtTime(right)
-    if (tA !== tB) return sortDirection.value === 'asc' ? tA - tB : tB - tA
-    // 同一天内按创建时间排，避免编辑保存（updatedAt 变化）导致顺序漂移
-    const dir = sortDirection.value === 'asc' ? 1 : -1
-    const cA = left.createdAt || 0
-    const cB = right.createdAt || 0
-    if (cA !== cB) return (cA - cB) * dir
-    const uA = left.updatedAt || 0
-    const uB = right.updatedAt || 0
-    if (uA !== uB) return (uA - uB) * dir
-    const nA = String(left.name || '')
-    const nB = String(right.name || '')
-    if (nA !== nB) return nA.localeCompare(nB)
-    return String(left.id || '').localeCompare(String(right.id || ''))
-  })
+  const sorted = [...filteredEvents.value].sort(compareEventsByDate)
 
   // Group by year-month in a single pass
   const grouped = {}
@@ -643,6 +754,105 @@ const sortedEvents = computed(() => {
   return result
 })
 
+// ── 按评分排序：完整评分按分数段分组，未完成 / 未评分固定排最后 ──
+
+const EVENT_RATING_BANDS = [
+  { key: '9-10', label: '9–10' },
+  { key: '8-9', label: '8–8.9' },
+  { key: '7-8', label: '7–7.9' },
+  { key: '6-7', label: '6–6.9' },
+  { key: '5-6', label: '5–5.9' },
+  { key: '0-5', label: '0–4.9' }
+]
+
+function ratingBandKey(composite) {
+  if (composite >= 9) return '9-10'
+  if (composite >= 8) return '8-9'
+  if (composite >= 7) return '7-8'
+  if (composite >= 6) return '6-7'
+  if (composite >= 5) return '5-6'
+  return '0-5'
+}
+
+const ratingGroups = computed(() => {
+  const bandMap = new Map(EVENT_RATING_BANDS.map((band) => [band.key, { ...band, items: [] }]))
+  const incomplete = {
+    key: 'incomplete',
+    label: t('events.rating.incompleteGroup'),
+    hint: t('events.rating.notRankedHint'),
+    items: []
+  }
+  const unrated = {
+    key: 'unrated',
+    label: t('events.rating.unratedGroup'),
+    hint: t('events.rating.unratedHint'),
+    items: []
+  }
+
+  for (const event of filteredEvents.value) {
+    const summary = computeEventRatingSummary(event.rating)
+    if (summary.complete && summary.composite != null) {
+      bandMap.get(ratingBandKey(summary.composite)).items.push({
+        event,
+        composite: summary.composite
+      })
+    } else if (summary.hasAny) {
+      incomplete.items.push({ event, summary })
+    } else {
+      unrated.items.push(event)
+    }
+  }
+
+  const direction = sortDirection.value === 'asc' ? 1 : -1
+  const bandOrder = sortDirection.value === 'asc'
+    ? [...EVENT_RATING_BANDS].reverse()
+    : EVENT_RATING_BANDS
+
+  const result = []
+  for (const band of bandOrder) {
+    const group = bandMap.get(band.key)
+    if (group.items.length === 0) continue
+    group.items.sort((left, right) => {
+      const diff = left.composite - right.composite
+      if (diff !== 0) return diff * direction
+      return compareEventsByDate(left.event, right.event)
+    })
+    result.push({
+      key: group.key,
+      label: group.label,
+      isRatingBand: true,
+      items: group.items.map((entry) => entry.event)
+    })
+  }
+
+  if (incomplete.items.length > 0) {
+    incomplete.items.sort((left, right) => {
+      if (left.summary.scored !== right.summary.scored) {
+        return right.summary.scored - left.summary.scored
+      }
+      return compareEventsByDate(left.event, right.event)
+    })
+    result.push({
+      key: incomplete.key,
+      label: incomplete.label,
+      hint: incomplete.hint,
+      items: incomplete.items.map((entry) => entry.event)
+    })
+  }
+
+  if (unrated.items.length > 0) {
+    unrated.items.sort(compareEventsByDate)
+    result.push({
+      key: unrated.key,
+      label: unrated.label,
+      hint: unrated.hint,
+      items: unrated.items
+    })
+  }
+
+  return result
+})
+
 // Merged: totalLinkedGoods + totalPhotos in a single pass（跟随搜索筛选）
 const _eventTotals = computed(() => {
   let linkedGoods = 0
@@ -695,6 +905,56 @@ function toggleSortDirection() {
   sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc'
   localStorage.setItem(EVENT_SORT_STORAGE_KEY, sortDirection.value)
 }
+
+function setSortMode(value) {
+  sortMode.value = normalizeSortMode(value)
+  localStorage.setItem(EVENT_SORT_MODE_STORAGE_KEY, sortMode.value)
+}
+
+function selectSortMode(value) {
+  setSortMode(value)
+  if (value === 'rating' && viewMode.value === 'countdown') {
+    setViewMode('grid')
+  }
+  showSortSheet.value = false
+}
+
+function clearSortLongPressTimer() {
+  if (!sortLongPressTimer) return
+  window.clearTimeout(sortLongPressTimer)
+  sortLongPressTimer = 0
+}
+
+function openSortSheet() {
+  clearSortLongPressTimer()
+  showSortSheet.value = true
+}
+
+function startSortLongPress() {
+  clearSortLongPressTimer()
+  sortLongPressTimer = window.setTimeout(() => {
+    sortLongPressTimer = 0
+    // 长按打开面板后，跟随的 click 不应再切换升降序
+    suppressNextSortClick = true
+    openSortSheet()
+  }, LONG_PRESS_DELAY_MS)
+}
+
+function cancelSortLongPress() {
+  clearSortLongPressTimer()
+}
+
+function handleSortClick() {
+  if (suppressNextSortClick) {
+    suppressNextSortClick = false
+    return
+  }
+  toggleSortDirection()
+}
+
+watch(showSortSheet, (open) => {
+  if (!open) suppressNextSortClick = false
+})
 
 function toggleSearch() {
   showSearch.value = !showSearch.value
@@ -1007,6 +1267,7 @@ onBeforeUnmount(() => {
   cancelEventBackHeroRetry()
   clearEventBackHeroDeferredRestoreTimer()
   clearModeTogglePulses()
+  clearSortLongPressTimer()
   if (topJumpMaskTimer) {
     window.clearTimeout(topJumpMaskTimer)
     topJumpMaskTimer = 0
@@ -1355,6 +1616,159 @@ onBeforeUnmount(() => {
   transform: translateY(-8px);
 }
 
+/* ── 评分排序分组 ── */
+
+.rating-band-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.rating-band-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  padding: 2px 0 0;
+}
+
+.rating-band-copy {
+  min-width: 0;
+}
+
+.rating-band-title {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  color: var(--app-text);
+  font-size: var(--font-title-xl);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.rating-band-unit {
+  color: var(--app-text-tertiary);
+  font-size: var(--font-body);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.rating-band-hint {
+  margin-top: 5px;
+  color: var(--app-text-tertiary);
+  font-size: var(--font-small);
+  line-height: 1.45;
+}
+
+.rating-band-count {
+  flex-shrink: 0;
+  color: var(--app-text-tertiary);
+  font-size: var(--font-small);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ── 活动排序面板 ── */
+
+.sort-sheet__panel {
+  color: var(--app-text);
+  background: transparent;
+}
+
+.sort-sheet__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sort-sheet__label {
+  color: var(--app-text-tertiary);
+  font-size: var(--font-small);
+  letter-spacing: 0.04em;
+}
+
+.sort-sheet__title {
+  margin-top: 4px;
+  color: var(--app-text);
+  font-size: var(--font-title-xl);
+  font-weight: 700;
+}
+
+.sort-sheet__dir-btn {
+  min-height: 36px;
+  padding: 0 13px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--app-surface-soft) 84%, white);
+  color: var(--app-text);
+  font-family: inherit;
+  font-size: var(--font-body);
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sort-sheet__options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+}
+
+.sort-sheet__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--app-text);
+  font-family: inherit;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+
+.sort-sheet__option:active {
+  transform: scale(0.985);
+  background: color-mix(in srgb, var(--app-text) 8%, transparent);
+}
+
+.sort-sheet__option--active {
+  background: color-mix(in srgb, var(--app-surface-soft) 84%, white);
+}
+
+.sort-sheet__option-name {
+  min-width: 0;
+  font-size: var(--font-subtitle);
+  font-weight: 650;
+}
+
+.sort-sheet__option-meta {
+  flex-shrink: 0;
+  color: var(--app-text-tertiary);
+  font-size: var(--font-body);
+}
+
+.sort-sheet__hint {
+  margin: 14px 0 2px;
+  color: var(--app-text-tertiary);
+  font-size: var(--font-caption);
+  line-height: 1.5;
+  text-align: center;
+}
+
 .list-shell {
   display: grid;
   gap: 28px;
@@ -1644,6 +2058,15 @@ onBeforeUnmount(() => {
 
   .month-title {
     font-size: 24px;
+  }
+
+  .rating-band-head {
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .rating-band-title {
+    font-size: var(--font-title-lg);
   }
 
   .event-grid {

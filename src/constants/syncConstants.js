@@ -62,7 +62,10 @@ export const MANIFEST_VERSION = 1
 //      改为详情页按 UID 拉取并保存在本机缓存，不再进入云端活动数据。
 // v24: 恢复同步完整快照（mid/name/avatar/sign/fans/official）。v23 在换设备或
 //      B 站接口被风控时头像/昵称会缺失，且本机活动行也被裁剪成只剩 UID。
-export const SYNC_SCHEMA_VERSION = 24
+// v25: 新增 events.rating JSON —— 活动自评（各维度原始分、不适用项、感受记录）。
+//      发布前执行 supabase/supabase-migration-event-rating.sql；综合分不入库。
+// v26: 活动中的 B 站创作者重新改为只同步 UID；资料移到本机缓存，详情页最多每日刷新一次。
+export const SYNC_SCHEMA_VERSION = 26
 
 // 其它可共享的同步相关常量
 export const IMAGE_FILE_PREFIX = 'goods-image__'

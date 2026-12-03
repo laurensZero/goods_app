@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { camelToSnake } from '@/utils/sync/columnMapping'
 import {
   EVENT_BUSINESS_KEYS, EVENT_COLS, EVENT_SELECT_COLS, EVENT_JSON_KEYS,
+  toEventRows,
   GOODS_BUSINESS_KEYS, GOODS_COLS, GOODS_SELECT_COLS, GOODS_JSON_OBJECT_KEYS,
   RECHARGE_BUSINESS_KEYS, RECHARGE_COLS, RECHARGE_SELECT_COLS,
   GOODS_GROUP_BUSINESS_KEYS, GOODS_GROUP_COLS, GOODS_GROUP_SELECT_COLS,
@@ -64,7 +65,7 @@ const TABLES = [
     businessKeys: EVENT_BUSINESS_KEYS,
     cols: EVENT_COLS,
     selectCols: EVENT_SELECT_COLS,
-    goldenSelect: 'id, name, type, dates, location, city, latitude, longitude, description, cover_image, cover_image_data, photos, ticket_price, ticket_type, seat_info, day_ticket_list, day_locations, other_expenses, tracks, linked_goods_ids, tags, bilibili_uploaders, deleted, updated_at, created_at, user_id'
+    goldenSelect: 'id, name, type, dates, location, city, latitude, longitude, description, cover_image, cover_image_data, photos, ticket_price, ticket_type, seat_info, day_ticket_list, day_locations, other_expenses, tracks, linked_goods_ids, tags, bilibili_uploaders, rating, deleted, updated_at, created_at, user_id'
   },
   {
     name: 'batch_drafts',
@@ -101,8 +102,9 @@ describe('sync column spec consistency', () => {
     for (const key of EVENT_JSON_KEYS) {
       expect(EVENT_BUSINESS_KEYS).toContain(key)
     }
-    // coverImageData 是对象，reader 单独解析
+    // coverImageData / rating 是对象，reader 单独解析
     expect(EVENT_JSON_KEYS).not.toContain('coverImageData')
+    expect(EVENT_JSON_KEYS).not.toContain('rating')
   })
 
   it('BATCH_DRAFT_JSON_KEYS is a subset of the business keys', () => {
@@ -116,6 +118,15 @@ describe('sync column spec consistency', () => {
     // createdAt/updatedAt 为本地生成列，不参与同步 spec
     const normalizedKeys = Object.keys(normalizeEvent({})).filter((key) => !['createdAt', 'updatedAt'].includes(key))
     expect(normalizedKeys).toEqual(TABLES[4].businessKeys)
+  })
+
+  it('events push payload only sends Bilibili UIDs', () => {
+    const [row] = toEventRows([{
+      id: 'evt1',
+      bilibiliUploaders: [{ mid: '1', name: '创作者', avatar: 'https://example.com/a.jpg', fans: 99 }]
+    }], 'device-1', 'user-1')
+
+    expect(row.bilibili_uploaders).toEqual([{ mid: '1' }])
   })
 
   it('normalizeGoodsInput whitelist matches the goods business keys', () => {

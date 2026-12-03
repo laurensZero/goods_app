@@ -41,6 +41,16 @@
         <span>{{ event.name?.trim()?.charAt(0) || t('goods.heroFallbackEvent') }}</span>
       </div>
 
+      <span
+        v-if="ratingScore"
+        class="event-card__rating-badge"
+        role="img"
+        :aria-label="t('events.rating.cardScoreAria', { score: ratingScore })"
+      >
+        <span aria-hidden="true">★</span>
+        {{ ratingScore }}
+      </span>
+
     </div>
 
     <div class="event-card__content">
@@ -80,6 +90,7 @@ import LazyCachedImage from '@/components/image/LazyCachedImage.vue'
 import { vibrate, HAPTIC_MEDIUM } from '@/utils/platform/haptics'
 import { getEventTypeChipClass, resolveEventTypeLabel, typeShowsTracks } from '@/constants/eventTypes'
 import { formatEventDateDisplay } from '@/utils/events/eventDates'
+import { computeEventRatingSummary } from '@/utils/events/rating'
 import { usePresetsStore } from '@/stores/presets'
 
 const { t } = useI18n()
@@ -89,7 +100,8 @@ const props = defineProps({
   event: { type: Object, required: true },
   selected: { type: Boolean, default: false },
   selectionMode: { type: Boolean, default: false },
-  heroHidden: { type: Boolean, default: false }
+  heroHidden: { type: Boolean, default: false },
+  showRatingBadge: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['long-press', 'toggle-select', 'open-detail'])
@@ -112,6 +124,11 @@ const coverMediaStyle = computed(() => ({}))
 const typeLabel = computed(() => resolveEventTypeLabel(props.event.type, t))
 const typeChipClass = computed(() => getEventTypeChipClass(props.event.type))
 const showsTracks = computed(() => typeShowsTracks(props.event.type, presets.eventTypes))
+const ratingScore = computed(() => {
+  if (!props.showRatingBadge) return ''
+  const summary = computeEventRatingSummary(props.event.rating)
+  return summary.complete && summary.composite != null ? summary.composite.toFixed(1) : ''
+})
 const dateDisplay = computed(() => formatEventDateDisplay(props.event, {
   daysUnit: t('events.dateSheet.daysUnit')
 }))
@@ -322,6 +339,29 @@ onBeforeUnmount(() => {
 
 .event-card__media--hero-hidden {
   opacity: 0;
+}
+
+.event-card__rating-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 26px;
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: var(--radius-pill);
+  background: rgba(20, 20, 22, 0.76);
+  box-shadow: 0 5px 14px rgba(20, 20, 22, 0.2);
+  color: #fff;
+  font-size: var(--font-caption);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 :deep(.event-card__image) {

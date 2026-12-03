@@ -127,6 +127,7 @@ const CREATE_EVENTS_TABLE_SQL = `
     linkedGoodsIds TEXT DEFAULT '[]',
     tags       TEXT DEFAULT '[]',
     bilibiliUploaders TEXT DEFAULT '[]',
+    rating     TEXT DEFAULT '{}',
     deleted    INTEGER DEFAULT 0,
     createdAt  INTEGER DEFAULT 0,
     updatedAt  INTEGER DEFAULT 0
@@ -288,6 +289,7 @@ const EVENTS_REQUIRED_COLUMNS = [
   ['linkedGoodsIds', "TEXT DEFAULT '[]'"],
   ['tags', "TEXT DEFAULT '[]'"],
   ['bilibiliUploaders', "TEXT DEFAULT '[]'"],
+  ['rating', "TEXT DEFAULT '{}'"],
   ['deleted', 'INTEGER DEFAULT 0'],
   ['createdAt', 'INTEGER DEFAULT 0'],
   ['updatedAt', 'INTEGER DEFAULT 0']
@@ -449,6 +451,17 @@ function stringifyJsonObject(value, fallback = '{}') {
   }
 }
 
+function parseJsonObject(raw) {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw
+  if (typeof raw !== 'string' || !raw.trim()) return {}
+  try {
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
 const GOODS_INSERT_SQL = 'INSERT OR REPLACE INTO goods (id,name,category,ip,goodsId,isWishlist,characters,tags,storageLocation,variant,size,price,actualPrice,acquiredAt,saleAt,saleReminderEnabled,saleReminderOffsets,currency,actualPriceCurrency,unitAcquiredAtList,unitActualPriceList,unitCharacterList,unitCollectStatusList,images,tracks,note,quantity,points,updatedAt,collectStatus,shippingFee,shippingEvents,sellPrice,sellPlatform,sellFee,sellDate,unitSaleInfoList,statusTimeline,manualOrders,customFields,starred,trashed,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
 
 // SELECT 列清单须与 GOODS_INSERT_SQL 列保持一致，避免增列时漏改其中一边
@@ -458,7 +471,7 @@ function goodsRecordToValues(record) {
   return [record.id, record.name, record.category, record.ip, record.goodsId, record.isWishlist, record.charsStr, record.tagsStr, record.storageLocation, record.variant, record.size, record.price, record.actualPrice, record.acquiredAt, record.saleAt, record.saleReminderEnabled, record.saleReminderOffsetsStr, record.currency, record.actualPriceCurrency, record.unitDatesStr, record.unitPricesStr, record.unitCharactersStr, record.unitCollectStatusStr, record.imagesStr, record.tracksStr, record.note, record.qty, record.pts, record.ts, record.collectStatus, record.shippingFee, record.shippingEventsStr, record.sellPrice, record.sellPlatform, record.sellFee, record.sellDate, record.unitSaleInfoStr, record.statusTimelineStr, record.manualOrdersStr, record.customFieldsStr, record.starred, record.trashed, record.deletedAt]
 }
 
-const EVENTS_INSERT_SQL = 'INSERT OR REPLACE INTO events (id,name,type,dates,location,city,latitude,longitude,description,coverImage,coverImageData,photos,ticketPrice,ticketType,seatInfo,dayTicketList,dayLocations,otherExpenses,tracks,linkedGoodsIds,tags,bilibiliUploaders,deleted,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+const EVENTS_INSERT_SQL = 'INSERT OR REPLACE INTO events (id,name,type,dates,location,city,latitude,longitude,description,coverImage,coverImageData,photos,ticketPrice,ticketType,seatInfo,dayTicketList,dayLocations,otherExpenses,tracks,linkedGoodsIds,tags,bilibiliUploaders,rating,deleted,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
 
 const RECHARGE_INSERT_SQL = 'INSERT OR REPLACE INTO recharge_records (id,game,itemName,amount,chargedAt,note,image,deleted,updatedAt) VALUES (?,?,?,?,?,?,?,?,?)'
 
@@ -481,7 +494,7 @@ function prepareEventValues(event) {
     id, name = '', type = '', dates = [],
     location = '', city = '', latitude = '', longitude = '', description = '', coverImage = '',
     coverImageData = {},
-    photos = [], ticketPrice = '', ticketType = '', seatInfo = '', dayTicketList = [], dayLocations = [], otherExpenses = [], tracks = [], linkedGoodsIds = [], tags = [], bilibiliUploaders = [],
+    photos = [], ticketPrice = '', ticketType = '', seatInfo = '', dayTicketList = [], dayLocations = [], otherExpenses = [], tracks = [], linkedGoodsIds = [], tags = [], bilibiliUploaders = [], rating = {},
     deleted = false,
     createdAt, updatedAt
   } = event
@@ -495,9 +508,10 @@ function prepareEventValues(event) {
   const linkedGoodsStr = JSON.stringify(Array.isArray(linkedGoodsIds) ? linkedGoodsIds : [])
   const tagsStr = JSON.stringify(Array.isArray(tags) ? tags : [])
   const bilibiliUploadersStr = JSON.stringify(Array.isArray(bilibiliUploaders) ? bilibiliUploaders : [])
+  const ratingStr = stringifyJsonObject(rating)
   const ts = updatedAt || Date.now()
   const created = createdAt || ts
-  return [id, name, type, datesStr, location, city, latitude, longitude, description, coverImage, coverImageDataStr, photosStr, ticketPrice, ticketType, seatInfo, dayTicketListStr, dayLocationsStr, otherExpensesStr, tracksStr, linkedGoodsStr, tagsStr, bilibiliUploadersStr, deleted ? 1 : 0, created, ts]
+  return [id, name, type, datesStr, location, city, latitude, longitude, description, coverImage, coverImageDataStr, photosStr, ticketPrice, ticketType, seatInfo, dayTicketListStr, dayLocationsStr, otherExpensesStr, tracksStr, linkedGoodsStr, tagsStr, bilibiliUploadersStr, ratingStr, deleted ? 1 : 0, created, ts]
 }
 
 async function _getSchemaVersion() {
@@ -819,6 +833,7 @@ export async function getEvents() {
         linkedGoodsIds: parseJsonArray(r.linkedGoodsIds),
         tags: parseJsonArray(r.tags),
         bilibiliUploaders: parseJsonArray(r.bilibiliUploaders),
+        rating: parseJsonObject(r.rating),
         deleted: Boolean(r.deleted),
         createdAt: Number(r.createdAt) || 0,
         updatedAt: Number(r.updatedAt) || 0

@@ -485,9 +485,9 @@
 
                         <div class="field field--full">
                           <span class="field-label">{{ t('events.addEdit.uploaders') }}</span>
-                          <div v-if="form.bilibiliUploaders.length > 0" class="linked-goods uploader-list">
+                          <div v-if="uploaderProfiles.length > 0" class="linked-goods uploader-list">
                             <div
-                              v-for="uploader in form.bilibiliUploaders"
+                              v-for="uploader in uploaderProfiles"
                               :key="uploader.mid"
                               class="linked-goods__item uploader-list__item"
                             >
@@ -625,6 +625,7 @@ import { resizeTextarea } from '@/utils/textarea'
 import QuickImageEditorDialog from '@/components/image/QuickImageEditorDialog.vue'
 import QuickPresetCreator from '@/components/preset/QuickPresetCreator.vue'
 import { cacheBilibiliUploaderProfile, mergeBilibiliUploaderProfile } from '@/utils/bilibili/profileCache'
+import { normalizeBilibiliUploaderIds } from '@/utils/bilibili/users'
 
 defineOptions({ name: 'EventAddView' })
 
@@ -704,6 +705,13 @@ const form = reactive({
   bilibiliUploaders: []
 })
 
+// 表单和草稿只维护 UID；昵称、头像等资料从本机缓存派生展示。
+const uploaderProfiles = computed(() => (
+  form.bilibiliUploaders
+    .map((item) => mergeBilibiliUploaderProfile(item))
+    .filter(Boolean)
+))
+
 const formBaseline = ref('')
 const formBaselineReady = ref(false)
 
@@ -728,7 +736,7 @@ function serializeEventFormSnapshot() {
     otherExpenses: form.otherExpenses,
     linkedGoodsIds: form.linkedGoodsIds,
     tags: form.tags,
-    bilibiliUploaders: form.bilibiliUploaders
+    bilibiliUploaders: normalizeBilibiliUploaderIds(form.bilibiliUploaders)
   })
 }
 
@@ -1119,7 +1127,7 @@ function buildDraftPayload() {
       otherExpenses: Array.isArray(form.otherExpenses) ? form.otherExpenses.map((item) => ({ ...item })) : [],
       linkedGoodsIds: Array.isArray(form.linkedGoodsIds) ? [...form.linkedGoodsIds] : [],
       tags: Array.isArray(form.tags) ? [...form.tags] : [],
-      bilibiliUploaders: Array.isArray(form.bilibiliUploaders) ? form.bilibiliUploaders.map((item) => ({ ...item })) : []
+      bilibiliUploaders: normalizeBilibiliUploaderIds(form.bilibiliUploaders)
     }
   }
 }
@@ -1155,9 +1163,7 @@ function applyFormSnapshot(snapshot) {
   form.otherExpenses = Array.isArray(snapshot.otherExpenses) ? snapshot.otherExpenses.map((item) => normalizeOtherExpenseRow(item)) : []
   form.linkedGoodsIds = Array.isArray(snapshot.linkedGoodsIds) ? [...snapshot.linkedGoodsIds] : []
   form.tags = Array.isArray(snapshot.tags) ? [...snapshot.tags] : []
-  form.bilibiliUploaders = Array.isArray(snapshot.bilibiliUploaders)
-    ? snapshot.bilibiliUploaders.map((item) => mergeBilibiliUploaderProfile(item)).filter(Boolean)
-    : []
+  form.bilibiliUploaders = normalizeBilibiliUploaderIds(snapshot.bilibiliUploaders)
   cityDetected.value = form.city
 }
 
@@ -1302,9 +1308,7 @@ async function loadEditData() {
   form.otherExpenses = Array.isArray(existing.otherExpenses) ? existing.otherExpenses.map((item) => normalizeOtherExpenseRow(item)) : []
   form.linkedGoodsIds = existing.linkedGoodsIds ? [...existing.linkedGoodsIds] : []
   form.tags = existing.tags ? [...existing.tags] : []
-  form.bilibiliUploaders = Array.isArray(existing.bilibiliUploaders)
-    ? existing.bilibiliUploaders.map((item) => mergeBilibiliUploaderProfile(item)).filter(Boolean)
-    : []
+  form.bilibiliUploaders = normalizeBilibiliUploaderIds(existing.bilibiliUploaders)
 }
 
 function validateName() {
@@ -1547,7 +1551,7 @@ function addUploader(uploader) {
   if (!mid) return
   cacheBilibiliUploaderProfile({ ...uploader, mid })
   if (form.bilibiliUploaders.some((item) => String(item?.mid || '') === mid)) return
-  form.bilibiliUploaders = [...form.bilibiliUploaders, { ...uploader, mid }]
+  form.bilibiliUploaders = [...form.bilibiliUploaders, { mid }]
 }
 
 function uploaderDisplayName(uploader) {

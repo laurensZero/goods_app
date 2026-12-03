@@ -147,6 +147,17 @@ export interface BilibiliUploader {
   official?: string
 }
 
+export interface EventRating {
+  /** 维度 key → 0-10 整数；缺失表示未评 */
+  scores: Record<string, number>
+  /** 标记为不适用的维度 key，不计入均分 */
+  na: string[]
+  highlights: string[]
+  pitfalls: string[]
+  revisit: 'yes' | 'maybe' | 'no' | ''
+  ratedAt: number
+}
+
 export interface EventItem {
   id: string
   name: string
@@ -170,6 +181,7 @@ export interface EventItem {
   linkedGoodsIds: string[]
   tags: string[]
   bilibiliUploaders: BilibiliUploader[]
+  rating: EventRating
   createdAt: number
   updatedAt: number
 }

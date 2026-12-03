@@ -15,7 +15,8 @@ import {
 } from '@/utils/events/dayTickets'
 import { normalizeDayLocationList } from '@/utils/events/dayLocations'
 import { resolveEventDates, normalizeEventDates, getFirstEventDate } from '@/utils/events/eventDates'
-import { normalizeBilibiliUploaderList } from '@/utils/bilibili/users'
+import { normalizeBilibiliUploaderIds } from '@/utils/bilibili/users'
+import { normalizeEventRating } from '@/utils/events/rating'
 
 function normalizeOtherExpenses(expenses) {
   if (!Array.isArray(expenses)) return []
@@ -86,9 +87,10 @@ export function normalizeEvent(data) {
     tracks: normalizeTracks(data.tracks),
     linkedGoodsIds: Array.isArray(data.linkedGoodsIds) ? data.linkedGoodsIds : [],
     tags: Array.isArray(data.tags) ? data.tags : [],
-    // 本机保留完整快照（昵称、头像等），换设备或接口被风控时仍有头像可显示；
-    // 同步边界仍会按需裁剪字段（见 supabaseAdapter/helpers.js）。
-    bilibiliUploaders: normalizeBilibiliUploaderList(data.bilibiliUploaders),
+    // 活动和本地事件库只保存 UID；资料由详情页读取/刷新本机缓存。
+    bilibiliUploaders: normalizeBilibiliUploaderIds(data.bilibiliUploaders),
+    // 自评只存原始分与感受，综合分由 utils/events/rating.js 实时计算
+    rating: normalizeEventRating(data.rating),
     deleted: Boolean(data.deleted),
     createdAt: data.createdAt || now,
     updatedAt: data.updatedAt || now
@@ -232,6 +234,7 @@ export const useEventsStore = defineStore('events', () => {
     // 部分更新（如 attachment_apply 只传 photos）不得把未传的数组字段清空
     if (hasOwn('tracks')) normalizedData.tracks = normalizeTracks(data?.tracks)
     if (hasOwn('otherExpenses')) normalizedData.otherExpenses = normalizeOtherExpenses(data?.otherExpenses)
+    if (hasOwn('rating')) normalizedData.rating = normalizeEventRating(data?.rating)
     const nextDates = hasOwn('dates') || hasOwn('startDate') || hasOwn('selectedDates')
       ? resolveEventDates({ ...previous, ...normalizedData })
       : resolveEventDates(previous)
@@ -472,6 +475,7 @@ export const useEventsStore = defineStore('events', () => {
         next.dayTicketList = normalizeDayTicketList(next.dayTicketList, next.dates)
         next.dayLocations = normalizeDayLocationList(next.dayLocations, next.dates)
         next.tracks = normalizeTracks(next.tracks)
+        next.rating = normalizeEventRating(next.rating)
         recordsToSave.push(next)
         for (const path of diffRemovedManagedImagePaths(existing, next)) {
           cleanupPaths.add(path)

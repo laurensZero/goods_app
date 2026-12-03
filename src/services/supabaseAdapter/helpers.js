@@ -5,7 +5,8 @@ import { camelToSnake, toSnakeCase } from '@/utils/sync/columnMapping'
 import { asyncBuildComparableRecordMap, getItemTimestamp, resolveGoodsTrashMaps } from '@/utils/sync/shared'
 import { withRetry } from '@/services/sync/syncRetry'
 import i18n from '@/locales'
-import { normalizeBilibiliUploaderList } from '@/utils/bilibili/users'
+import { normalizeBilibiliUploaderIds } from '@/utils/bilibili/users'
+import { normalizeEventRating } from '@/utils/events/rating'
 
 // ── Column definitions ──
 
@@ -43,8 +44,9 @@ export const GOODS_GROUP_ITEM_SELECT_COLS = [...GOODS_GROUP_ITEM_BUSINESS_KEYS.m
 
 // events：业务字段。JSONB 数组字段额外登记在 EVENT_JSON_KEYS（reader 拉回后自动
 // safeParseJsonArray）；coverImageData 是对象，由 reader 单独处理，不在此列
-export const EVENT_BUSINESS_KEYS = ['id', 'name', 'type', 'dates', 'location', 'city', 'latitude', 'longitude', 'description', 'coverImage', 'coverImageData', 'photos', 'ticketPrice', 'ticketType', 'seatInfo', 'dayTicketList', 'dayLocations', 'otherExpenses', 'tracks', 'linkedGoodsIds', 'tags', 'bilibiliUploaders', 'deleted']
+export const EVENT_BUSINESS_KEYS = ['id', 'name', 'type', 'dates', 'location', 'city', 'latitude', 'longitude', 'description', 'coverImage', 'coverImageData', 'photos', 'ticketPrice', 'ticketType', 'seatInfo', 'dayTicketList', 'dayLocations', 'otherExpenses', 'tracks', 'linkedGoodsIds', 'tags', 'bilibiliUploaders', 'rating', 'deleted']
 export const EVENT_COLS = [...EVENT_BUSINESS_KEYS, 'syncedBy', 'userId']
+// rating 是 JSON 对象，reader 单独解析（同 coverImageData），不放进数组键清单
 export const EVENT_JSON_KEYS = ['photos', 'dates', 'dayTicketList', 'dayLocations', 'otherExpenses', 'tracks', 'linkedGoodsIds', 'tags', 'bilibiliUploaders']
 export const EVENT_SELECT_COLS = [...EVENT_BUSINESS_KEYS.map(camelToSnake), 'updated_at', 'created_at', 'user_id'].join(', ')
 
@@ -300,9 +302,9 @@ export function toEventRows(items, deviceIdRef, userId, isTrash = false) {
   return items.map(item => toSnakeCase({
     ...pickCols(item, EVENT_COLS),
     dates: Array.isArray(item?.dates) ? item.dates : [],
-    // 同步完整快照：换设备或 B 站接口被风控时，头像/昵称仍能直接显示。
-    // 资料刷新只写本机缓存，不会回写活动，因此不会产生额外的同步标脏。
-    bilibiliUploaders: normalizeBilibiliUploaderList(item?.bilibiliUploaders),
+    // 云端只同步 UID；昵称、头像、签名、认证和粉丝数都来自本机缓存。
+    bilibiliUploaders: normalizeBilibiliUploaderIds(item?.bilibiliUploaders),
+    rating: normalizeEventRating(item?.rating),
     deleted: isTrash ? 1 : (Number(item?.deleted) || 0),
     updatedAt: toTimestamp(item.updatedAt),
     createdAt: toTimestamp(item.createdAt),

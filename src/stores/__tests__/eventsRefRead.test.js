@@ -46,7 +46,7 @@ describe('normalizeEvent 的 ref 读取', () => {
     expect(event.photos[0].uri).toBe('cloud-image://event-photo__evt1__p1__1.jpg')
   })
 
-  it('活动中的 B 站创作者保留完整资料快照', () => {
+  it('活动中的 B 站创作者只保留 UID，资料不进入活动数据', () => {
     const event = normalizeEvent({
       id: 'evt1',
       bilibiliUploaders: [{
@@ -59,13 +59,6 @@ describe('normalizeEvent 的 ref 读取', () => {
       }]
     })
 
-    expect(event.bilibiliUploaders).toEqual([{
-      mid: '946974',
-      name: '影视飓风',
-      avatar: 'https://i0.hdslb.com/a.jpg',
-      sign: '无限进步',
-      fans: 19227638,
-      official: '官方认证'
-    }])
+    expect(event.bilibiliUploaders).toEqual([{ mid: '946974' }])
   })
 })
