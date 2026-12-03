@@ -48,7 +48,10 @@
               'rating-cell--unrated': !isScoredKey(dimension.key) && !isNaKey(dimension.key)
             }"
           >
-            <span class="rating-cell__label">{{ dimensionLabel(dimension.key) }}</span>
+            <span class="rating-cell__label">
+              {{ dimensionLabel(dimension.key) }}
+              <small class="rating-cell__weight">{{ weightLabel(dimension.key) }}</small>
+            </span>
             <strong v-if="isScoredKey(dimension.key)" class="rating-cell__value">{{ scoreOfKey(dimension.key) }}</strong>
             <span v-else class="rating-cell__muted">
               {{ isNaKey(dimension.key) ? t('events.rating.na') : t('events.rating.unrated') }}
@@ -119,7 +122,10 @@
         :class="{ 'rating-row--na': isDraftNa(dimension.key) }"
       >
         <div class="rating-row__head">
-          <span class="rating-row__label">{{ dimensionLabel(dimension.key) }}</span>
+          <span class="rating-row__label">
+            {{ dimensionLabel(dimension.key) }}
+            <small class="rating-row__weight">{{ weightLabel(dimension.key) }}</small>
+          </span>
           <span class="rating-row__value">
             {{ draftValueText(dimension.key) }}
           </span>
@@ -198,6 +204,7 @@ import {
   computeEventRatingSummary,
   getEventRatingDimensions,
   getEventRatingGroups,
+  getEventRatingWeight,
   hasEventRatingContent,
   normalizeEventRating
 } from '@/utils/events/rating'
@@ -298,6 +305,12 @@ function formatComposite(value) {
 
 function dimensionLabel(key) {
   return t(`events.rating.dimension.${key}`)
+}
+
+function weightLabel(key) {
+  return t('events.rating.weight', {
+    weight: getEventRatingWeight(props.eventType, key).toFixed(1)
+  })
 }
 
 function isNaKey(key) {
@@ -500,6 +513,15 @@ function resetDraft() {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.rating-cell__weight,
+.rating-row__weight {
+  margin-left: 5px;
+  color: var(--app-text-tertiary);
+  font-size: var(--font-caption);
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .rating-cell__value {

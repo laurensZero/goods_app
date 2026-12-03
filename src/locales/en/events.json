@@ -414,6 +414,7 @@
   "events.rating.saving": "Saving…",
   "events.rating.sheetHint": "Changes save automatically. Tap outside to close, or tap the selected score again to clear it.",
   "events.rating.scoreUnit": "points",
+  "events.rating.weight": "Weight {weight}",
   "events.rating.incompleteGroup": "Incomplete ratings",
   "events.rating.notRankedHint": "Finish every applicable dimension to include this event in rating order",
   "events.rating.unratedGroup": "Not rated yet",

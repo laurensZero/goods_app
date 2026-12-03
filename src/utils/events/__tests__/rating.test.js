@@ -139,7 +139,7 @@ describe('computeEventRatingSummary', () => {
     expect(summary.total).toBe(10)
     expect(summary.scored).toBe(10)
     expect(summary.complete).toBe(true)
-    expect(summary.composite).toBe(8)
+    expect(summary.composite).toBe(8.1)
   })
 
   it('非演唱会不计入演唱会专属维度', () => {

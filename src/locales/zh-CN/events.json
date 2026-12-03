@@ -414,6 +414,7 @@
   "events.rating.saving": "保存中…",
   "events.rating.sheetHint": "改动会自动保存；点击空白处关闭，再次点击已选分数可取消该项。",
   "events.rating.scoreUnit": "分",
+  "events.rating.weight": "权重 {weight}",
   "events.rating.incompleteGroup": "待完成评分",
   "events.rating.notRankedHint": "还没完成全部维度，不参与评分排序",
   "events.rating.unratedGroup": "尚未评分",

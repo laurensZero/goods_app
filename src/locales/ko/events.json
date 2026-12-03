@@ -414,6 +414,7 @@
   "events.rating.saving": "저장 중…",
   "events.rating.sheetHint": "변경 사항은 자동 저장됩니다. 바깥을 누르면 닫히고, 선택한 점수를 다시 누르면 해제됩니다.",
   "events.rating.scoreUnit": "점",
+  "events.rating.weight": "가중치 {weight}",
   "events.rating.incompleteGroup": "평가 미완료",
   "events.rating.notRankedHint": "모든 해당 항목을 평가해야 평점 정렬에 포함됩니다",
   "events.rating.unratedGroup": "아직 평가하지 않음",

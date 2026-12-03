@@ -414,6 +414,7 @@
   "events.rating.saving": "保存中…",
   "events.rating.sheetHint": "変更は自動保存されます。空白部分をタップで閉じ、選択済みの点数をもう一度タップすると解除できます。",
   "events.rating.scoreUnit": "点",
+  "events.rating.weight": "重み {weight}",
   "events.rating.incompleteGroup": "未完了の評価",
   "events.rating.notRankedHint": "すべての対象項目を評価するまで、評価順には含まれません",
   "events.rating.unratedGroup": "未評価",

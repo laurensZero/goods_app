@@ -41,8 +41,66 @@ const EVENT_RATING_ALL_DIMENSION_KEYS = [
   ...EVENT_RATING_CONCERT_DIMENSION_KEYS
 ]
 
+/**
+ * 内置活动类型的固定权重。未列出的自定义类型使用 other 配置。
+ * 权重只影响综合分，不影响“是否完成评分”的判断。
+ */
+export const EVENT_RATING_WEIGHT_PROFILES = Object.freeze({
+  exhibition: Object.freeze({
+    lineup: 1.1,
+    merch: 1.2,
+    perk: 1,
+    staging: 1.3,
+    atmosphere: 1.1,
+    queue: 1.1,
+    ticketing: 1,
+    value: 1.2
+  }),
+  concert: Object.freeze({
+    lineup: 1.3,
+    merch: 0.8,
+    perk: 0.8,
+    staging: 1,
+    atmosphere: 1.2,
+    queue: 0.8,
+    ticketing: 0.8,
+    value: 1,
+    setlist: 1.3,
+    seatView: 1
+  }),
+  other: Object.freeze({
+    lineup: 1,
+    merch: 1,
+    perk: 1,
+    staging: 1,
+    atmosphere: 1,
+    queue: 1,
+    ticketing: 1,
+    value: 1
+  })
+})
+
 export function isConcertEventType(eventType) {
   return String(eventType || '').trim() === 'concert'
+}
+
+export function getEventRatingProfileKey(eventType) {
+  const value = String(eventType || '').trim()
+  return value === 'exhibition' || value === 'concert' ? value : 'other'
+}
+
+export function getEventRatingWeights(eventType) {
+  const profile = EVENT_RATING_WEIGHT_PROFILES[getEventRatingProfileKey(eventType)]
+  return Object.fromEntries(
+    getEventRatingDimensions(eventType).map((dimension) => [
+      dimension.key,
+      profile[dimension.key] ?? 1
+    ])
+  )
+}
+
+export function getEventRatingWeight(eventType, dimensionKey) {
+  return getEventRatingWeights(eventType)[dimensionKey] ?? 1
 }
 
 export function getEventRatingGroups(eventType) {
@@ -136,22 +194,26 @@ export function hasEventRatingContent(value) {
 /**
  * 展示与排序用的汇总。
  * - complete：所有“适用”维度都已评分，且至少有一个适用维度
- * - composite：已评且适用维度的等权均分（保留一位小数）
+ * - composite：已评且适用维度的加权均分（保留一位小数）
  * - remaining：还差几项（不把不适用算进去）
  * @param {unknown} value
  */
 export function computeEventRatingSummary(value, eventType) {
   const rating = normalizeEventRating(value)
   const dimensionKeys = getEventRatingDimensions(eventType).map((item) => item.key)
+  const weights = getEventRatingWeights(eventType)
   const naSet = new Set(rating.na)
 
   let scoreSum = 0
+  let weightSum = 0
   let scored = 0
   for (const key of dimensionKeys) {
     if (naSet.has(key)) continue
     const score = rating.scores[key]
     if (typeof score !== 'number') continue
-    scoreSum += score
+    const weight = weights[key] ?? 1
+    scoreSum += score * weight
+    weightSum += weight
     scored += 1
   }
 
@@ -178,7 +240,7 @@ export function computeEventRatingSummary(value, eventType) {
     applicable,
     remaining,
     complete,
-    composite: scored > 0 ? Math.round((scoreSum / scored) * 10) / 10 : null,
+    composite: weightSum > 0 ? Math.round((scoreSum / weightSum) * 10) / 10 : null,
     hasAny
   }
 }
