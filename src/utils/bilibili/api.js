@@ -92,8 +92,8 @@ export async function biliJson(path, params = {}, options = {}) {
   return payload.data
 }
 
-export async function biliSearchJson(query) {
-  const requestUrl = `${BILIBILI_API_BASE}/x/web-interface/wbi/search/type?${query}`
+async function biliRawJson(pathWithQuery) {
+  const requestUrl = `${BILIBILI_API_BASE}${pathWithQuery}`
   if (Capacitor.isNativePlatform()) {
     const response = await CapacitorHttp.get({
       url: requestUrl,
@@ -101,7 +101,7 @@ export async function biliSearchJson(query) {
     })
     return typeof response.data === 'string' ? JSON.parse(response.data) : response.data
   }
-  const response = await fetchWithPlatformBridge(`${BILIBILI_PROXY_PREFIX}/x/web-interface/wbi/search/type?${query}`, {
+  const response = await fetchWithPlatformBridge(`${BILIBILI_PROXY_PREFIX}${pathWithQuery}`, {
     headers: { Referer: BILIBILI_REFERER }
   })
   const text = await response.text()
@@ -110,6 +110,15 @@ export async function biliSearchJson(query) {
     throw new Error('Bilibili 接口被风控拦截，请稍后重试')
   }
   return JSON.parse(trimmed)
+}
+
+export async function biliSearchJson(query) {
+  return biliRawJson(`/x/web-interface/wbi/search/type?${query}`)
+}
+
+/** 旧版搜索接口：WBI 搜索被风控（只返回 v_voucher）时作为兜底。 */
+export async function biliLegacySearchJson(query) {
+  return biliRawJson(`/x/web-interface/search/type?${query}`)
 }
 
 export async function getWbiQuery(params) {

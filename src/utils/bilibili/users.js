@@ -1,4 +1,4 @@
-import { biliJson, biliSearchJson, getWbiQuery } from './api'
+import { biliJson, biliLegacySearchJson, biliSearchJson, getWbiQuery } from './api'
 
 // B 站搜索接口 2023 年后要求携带 dm_* 指纹参数；缺省时虽返回 code=0，
 // 但 data 里只有 v_voucher、没有 result（表现为「搜不到任何人」）。
@@ -7,6 +7,26 @@ const DM_IMG_PARAMS = {
   dm_img_str: 'V2ViR0wgMS4wIChPcGVuR0wgRVMgMi4wIENocm9taXVtKQ',
   dm_cover_img_str: 'QU5HTEUgKEludGVsLCBJbnRlbChSKSBVSEQgR3JhcGhpY3MgNjMwICgweDAwMDAzRTlCKSBEaXJlY3QzRDExIHZzXzVfMCBwc181XzAsIEQzRDExKUdvb2dsZSBJbmMuIChJbnRlbC',
   dm_img_inter: JSON.stringify({ ds: [], wh: [0, 0, 0], of: [0, 0, 0] })
+}
+
+// 连续输入时 B 站会在几百毫秒内把后续搜索降级成 v_voucher。搜索请求
+// 至少间隔 1.2s；命中的重试等待依次递增，旧版接口作为最后兜底。
+const SEARCH_MIN_INTERVAL_MS = 1200
+const SEARCH_RETRY_DELAYS_MS = [700, 1600]
+// 风控 / 请求过快：可以稍后重试或走旧接口，不需要直接报错。
+const SEARCH_RETRYABLE_CODES = new Set([-412, -352, -509, -500, -799])
+
+let nextSearchSlotAt = 0
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function reserveSearchSlot() {
+  const now = Date.now()
+  const wait = Math.max(0, nextSearchSlotAt - now)
+  nextSearchSlotAt = Math.max(now, nextSearchSlotAt) + SEARCH_MIN_INTERVAL_MS
+  if (wait > 0) await sleep(wait)
 }
 
 const HTML_TAG_RE = /<[^>]*>/g
@@ -62,10 +82,7 @@ export function normalizeBilibiliUploader(raw) {
   }
 }
 
-/**
- * 活动同步边界只保留 B 站 UID。
- * 资料字段（昵称、头像、签名、认证、粉丝数）由本机缓存/详情页刷新提供。
- */
+/** 兼容旧调用：把创作者列表裁剪成只含 UID 的行。 */
 export function normalizeBilibiliUploaderIds(value) {
   if (!Array.isArray(value)) return []
   const seen = new Set()
@@ -83,16 +100,23 @@ export function normalizeBilibiliUploaderIds(value) {
   return result
 }
 
-/** 活动行内保存的 UP 主列表：去重、过滤非法项，保证同步字段形状稳定 */
+/**
+ * 活动行内保存的 UP 主列表：去重、过滤非法项，保证同步字段形状稳定。
+ * 只有 UID 的旧数据/云端行也要保留，等详情页刷新资料后再补全头像昵称。
+ */
 export function normalizeBilibiliUploaderList(value) {
   if (!Array.isArray(value)) return []
   const seen = new Set()
   const result = []
   for (const item of value) {
-    const normalized = normalizeBilibiliUploader(item)
-    if (!normalized || seen.has(normalized.mid)) continue
-    seen.add(normalized.mid)
-    result.push(normalized)
+    const mid = String(
+      typeof item === 'string' || typeof item === 'number'
+        ? item
+        : item?.mid ?? item?.uid ?? ''
+    ).trim()
+    if (!/^\d{1,20}$/.test(mid) || seen.has(mid)) continue
+    seen.add(mid)
+    result.push(normalizeBilibiliUploader({ ...(item || {}), mid }) || { mid })
   }
   return result
 }
@@ -122,24 +146,78 @@ export async function fetchBilibiliUploader(input) {
   return uploader
 }
 
+function hasUploaderResults(payload) {
+  return Array.isArray(payload?.data?.result)
+}
+
+/**
+ * 风控返回：code=0，但 data 只有 v_voucher、没有 numResults/result。
+ * numResults 为 0 是正常空结果，不能当成风控。
+ */
+function isRateLimitedPayload(payload) {
+  if (!payload || payload.code !== 0) return false
+  const data = payload.data || {}
+  return Boolean(data.v_voucher) || data.numResults == null
+}
+
+async function requestUploaderSearch(keyword, pageSize) {
+  const params = {
+    search_type: 'bili_user',
+    keyword,
+    page: 1,
+    page_size: pageSize,
+    web_location: '1430654',
+    ...DM_IMG_PARAMS
+  }
+
+  let wbiError = null
+  try {
+    for (let attempt = 0; attempt <= SEARCH_RETRY_DELAYS_MS.length; attempt += 1) {
+      await reserveSearchSlot()
+      const query = await getWbiQuery(params)
+      const payload = await biliSearchJson(query)
+      if (payload?.code !== 0) {
+        if (!SEARCH_RETRYABLE_CODES.has(Number(payload?.code))) {
+          throw new Error(payload?.message || 'Bilibili 搜索失败')
+        }
+      } else if (hasUploaderResults(payload) || !isRateLimitedPayload(payload)) {
+        return payload
+      }
+      if (attempt < SEARCH_RETRY_DELAYS_MS.length) {
+        await sleep(SEARCH_RETRY_DELAYS_MS[attempt])
+      }
+    }
+  } catch (error) {
+    wbiError = error
+  }
+
+  // WBI 签名/接口连续被风控时，旧版接口往往还能返回结果。
+  try {
+    await reserveSearchSlot()
+    const legacyQuery = new URLSearchParams({
+      search_type: 'bili_user',
+      keyword,
+      page: '1'
+    }).toString()
+    const legacyPayload = await biliLegacySearchJson(legacyQuery)
+    if (legacyPayload?.code === 0 && (hasUploaderResults(legacyPayload) || !isRateLimitedPayload(legacyPayload))) {
+      return legacyPayload
+    }
+  } catch {
+    // 旧接口也失败时，优先抛 WBI 的真实错误（网络/风控），否则统一报限流。
+  }
+
+  if (wbiError) throw wbiError
+  throw new Error('rate-limited')
+}
+
 /** 按昵称搜索 UP 主（wbi 签名与音乐搜索共用） */
 export async function searchBilibiliUploaders(keyword, limit = 12) {
   const trimmed = String(keyword || '').trim()
   if (!trimmed) return []
 
   const pageSize = Math.min(20, Math.max(1, Math.floor(Number(limit) || 12)))
-  const query = await getWbiQuery({
-    search_type: 'bili_user',
-    keyword: trimmed,
-    page: 1,
-    page_size: pageSize,
-    ...DM_IMG_PARAMS
-  })
-  const payload = await biliSearchJson(query)
-  if (payload?.code !== 0) {
-    throw new Error(payload?.message || 'Bilibili 搜索失败')
-  }
-
+  const payload = await requestUploaderSearch(trimmed, pageSize)
   const result = Array.isArray(payload?.data?.result) ? payload.data.result : []
   const seen = new Set()
   const uploaders = []

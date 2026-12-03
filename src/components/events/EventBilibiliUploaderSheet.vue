@@ -55,6 +55,7 @@
           autocapitalize="off"
           spellcheck="false"
           :placeholder="t('events.uploaderSheet.searchPlaceholder')"
+          @input="onSearchInput"
           @keydown.enter.prevent="runSearch"
         />
         <button
@@ -79,16 +80,11 @@
           :disabled="isSelected(uploader.mid)"
           @click="choose(uploader)"
         >
-          <img
-            v-if="uploader.avatar"
+          <BilibiliUploaderAvatar
             class="uploader-avatar"
             :src="uploader.avatar"
-            :alt="uploader.name"
-            referrerpolicy="no-referrer"
-            loading="lazy"
-            decoding="async"
+            :name="uploader.name"
           />
-          <span v-else class="uploader-avatar uploader-avatar--fallback">{{ uploader.name.charAt(0) }}</span>
 
           <span class="uploader-result__body">
             <strong class="uploader-result__name">{{ uploader.name }}</strong>
@@ -104,7 +100,7 @@
         </button>
       </div>
 
-      <p v-else-if="searched && !searching" class="uploader-empty">{{ t('events.uploaderSheet.noResult') }}</p>
+      <p v-else-if="searched && !searching && !errorText" class="uploader-empty">{{ t('events.uploaderSheet.noResult') }}</p>
     </section>
 
     <p v-if="errorText" class="uploader-error">{{ errorText }}</p>
@@ -114,9 +110,10 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppSheet from '@/components/common/AppSheet.vue'
+import BilibiliUploaderAvatar from '@/components/events/BilibiliUploaderAvatar.vue'
 import { useDialogBackButton } from '@/composables/useDialogBackButton'
 import { fetchBilibiliUploader, parseBilibiliUid, searchBilibiliUploaders } from '@/utils/bilibili/users'
 
@@ -136,8 +133,8 @@ const searching = ref(false)
 const searched = ref(false)
 const results = ref([])
 const errorText = ref('')
-let searchTimer = 0
 let searchRequestId = 0
+let queuedKeyword = ''
 
 const selectedMids = computed(() => new Set(
   (Array.isArray(props.selected) ? props.selected : []).map((item) => String(item?.mid || ''))
@@ -173,20 +170,15 @@ function resetState() {
   searched.value = false
   results.value = []
   errorText.value = ''
+  queuedKeyword = ''
   searchRequestId += 1
-  clearSearchTimer()
-}
-
-function clearSearchTimer() {
-  if (!searchTimer) return
-  window.clearTimeout(searchTimer)
-  searchTimer = 0
 }
 
 function resolveError(error, fallbackKey) {
   const code = String(error?.message || '')
   if (code === 'invalid-uid') return t('events.uploaderSheet.invalidUid')
   if (code === 'not-found') return t('events.uploaderSheet.notFound')
+  if (code === 'rate-limited') return t('events.uploaderSheet.searchRateLimited')
   return t(fallbackKey)
 }
 
@@ -229,10 +221,12 @@ async function bindByUid() {
   }
 }
 
-async function runSearch() {
-  const keyword = String(searchKeyword.value || '').trim()
-  if (!keyword) return
-  clearSearchTimer()
+async function performSearch(keyword) {
+  // 同一时间只发一个搜索请求：搜索中再次点击时把最新关键词排队。
+  if (searching.value) {
+    queuedKeyword = keyword
+    return
+  }
 
   const requestId = ++searchRequestId
   searching.value = true
@@ -248,30 +242,29 @@ async function runSearch() {
     searched.value = true
     errorText.value = resolveError(error, 'events.uploaderSheet.searchError')
   } finally {
-    if (requestId === searchRequestId) searching.value = false
+    searching.value = false
+    const next = queuedKeyword
+    queuedKeyword = ''
+    if (next && next !== keyword) void performSearch(next)
   }
 }
 
-// 输入停顿后自动搜一次；手动搜索/回车仍可立即触发
-watch(searchKeyword, (value) => {
-  clearSearchTimer()
+function runSearch() {
+  const keyword = String(searchKeyword.value || '').trim()
+  if (!keyword) return
+  void performSearch(keyword)
+}
+
+// 手动搜索：改动关键词后先清掉旧结果，避免看起来像搜的是新词。
+function onSearchInput() {
+  results.value = []
+  searched.value = false
   errorText.value = ''
-  // 新输入立即作废旧请求，避免慢响应把旧关键词的结果覆盖回来
   searchRequestId += 1
-  const keyword = String(value || '').trim()
-  if (!keyword) {
-    results.value = []
-    searched.value = false
-    return
-  }
-  searchTimer = window.setTimeout(() => {
-    searchTimer = 0
-    void runSearch()
-  }, 520)
-})
+  queuedKeyword = ''
+}
 
 onBeforeUnmount(() => {
-  clearSearchTimer()
   searchRequestId += 1
 })
 </script>
@@ -445,14 +438,7 @@ onBeforeUnmount(() => {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  object-fit: cover;
   background: var(--app-surface-soft);
-}
-
-.uploader-avatar--fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   color: var(--app-text-secondary);
   font-size: var(--font-title);
   font-weight: 700;

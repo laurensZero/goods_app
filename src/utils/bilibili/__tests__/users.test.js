@@ -3,10 +3,11 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 vi.mock('@/utils/bilibili/api', () => ({
   biliJson: vi.fn(),
   biliSearchJson: vi.fn(),
+  biliLegacySearchJson: vi.fn(),
   getWbiQuery: vi.fn()
 }))
 
-import { biliJson, biliSearchJson, getWbiQuery } from '@/utils/bilibili/api'
+import { biliJson, biliLegacySearchJson, biliSearchJson, getWbiQuery } from '@/utils/bilibili/api'
 import {
   fetchBilibiliUploader,
   normalizeBilibiliUploader,
@@ -69,17 +70,21 @@ describe('normalizeBilibiliUploader', () => {
     })
   })
 
-  it('drops invalid rows and dedupes by mid', () => {
+  it('drops invalid rows, keeps UID-only rows, and dedupes by mid', () => {
     expect(normalizeBilibiliUploaderList([
       { mid: '1', name: 'A' },
       { mid: '1', name: 'A2' },
       { mid: '', name: 'B' },
       { mid: '2', name: '' },
       { mid: '3', name: 'C' }
-    ]).map((item) => item.mid)).toEqual(['1', '3'])
+    ])).toEqual([
+      { mid: '1', name: 'A', avatar: '', sign: '', fans: 0, official: '' },
+      { mid: '2' },
+      { mid: '3', name: 'C', avatar: '', sign: '', fans: 0, official: '' }
+    ])
   })
 
-  it('keeps only UID at the event sync boundary', () => {
+  it('can still reduce uploaders to UID-only rows', () => {
     expect(normalizeBilibiliUploaderIds([
       { mid: 1, name: 'A', fans: 99 },
       { mid: '1', name: 'A2' },
@@ -137,7 +142,13 @@ describe('searchBilibiliUploaders', () => {
     expect(result[0]).toMatchObject({ mid: '946974', name: '影视飓风' })
 
     const params = getWbiQuery.mock.calls[0][0]
-    expect(params).toMatchObject({ search_type: 'bili_user', keyword: '影视飓风', page: 1, page_size: 5 })
+    expect(params).toMatchObject({
+      search_type: 'bili_user',
+      keyword: '影视飓风',
+      page: 1,
+      page_size: 5,
+      web_location: '1430654'
+    })
     expect(params.dm_img_str).toBeTruthy()
     expect(params.dm_img_inter).toContain('"ds"')
     expect(biliSearchJson).toHaveBeenCalledWith('signed=1')
@@ -146,5 +157,31 @@ describe('searchBilibiliUploaders', () => {
   it('returns an empty list for blank keywords', async () => {
     await expect(searchBilibiliUploaders('   ')).resolves.toEqual([])
     expect(getWbiQuery).not.toHaveBeenCalled()
+  })
+
+  it('retries and falls back to the legacy endpoint when WBI only returns v_voucher', async () => {
+    vi.useFakeTimers()
+    getWbiQuery.mockResolvedValue('signed=1')
+    biliSearchJson.mockResolvedValue({
+      code: 0,
+      data: { v_voucher: 'voucher' }
+    })
+    biliLegacySearchJson.mockResolvedValueOnce({
+      code: 0,
+      data: {
+        numResults: 1,
+        result: [{ mid: 2, uname: '碧诗', upic: '//i0.hdslb.com/b.jpg' }]
+      }
+    })
+
+    const promise = searchBilibiliUploaders('碧诗', 5)
+    await vi.advanceTimersByTimeAsync(8000)
+
+    await expect(promise).resolves.toEqual([
+      expect.objectContaining({ mid: '2', name: '碧诗', avatar: 'https://i0.hdslb.com/b.jpg' })
+    ])
+    expect(biliSearchJson).toHaveBeenCalledTimes(3)
+    expect(biliLegacySearchJson).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
   })
 })

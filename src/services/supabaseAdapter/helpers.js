@@ -5,7 +5,7 @@ import { camelToSnake, toSnakeCase } from '@/utils/sync/columnMapping'
 import { asyncBuildComparableRecordMap, getItemTimestamp, resolveGoodsTrashMaps } from '@/utils/sync/shared'
 import { withRetry } from '@/services/sync/syncRetry'
 import i18n from '@/locales'
-import { normalizeBilibiliUploaderIds } from '@/utils/bilibili/users'
+import { normalizeBilibiliUploaderList } from '@/utils/bilibili/users'
 
 // ── Column definitions ──
 
@@ -300,8 +300,9 @@ export function toEventRows(items, deviceIdRef, userId, isTrash = false) {
   return items.map(item => toSnakeCase({
     ...pickCols(item, EVENT_COLS),
     dates: Array.isArray(item?.dates) ? item.dates : [],
-    // 云端只同步 B 站 UID，避免资料变化把整条活动反复标脏并覆盖本机缓存。
-    bilibiliUploaders: normalizeBilibiliUploaderIds(item?.bilibiliUploaders),
+    // 同步完整快照：换设备或 B 站接口被风控时，头像/昵称仍能直接显示。
+    // 资料刷新只写本机缓存，不会回写活动，因此不会产生额外的同步标脏。
+    bilibiliUploaders: normalizeBilibiliUploaderList(item?.bilibiliUploaders),
     deleted: isTrash ? 1 : (Number(item?.deleted) || 0),
     updatedAt: toTimestamp(item.updatedAt),
     createdAt: toTimestamp(item.createdAt),

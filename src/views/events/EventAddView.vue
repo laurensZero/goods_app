@@ -491,18 +491,11 @@
                               :key="uploader.mid"
                               class="linked-goods__item uploader-list__item"
                             >
-                              <img
-                                v-if="uploader.avatar"
+                              <BilibiliUploaderAvatar
                                 class="linked-goods__thumb linked-goods__thumb--round"
                                 :src="uploader.avatar"
-                                :alt="uploaderDisplayName(uploader)"
-                                referrerpolicy="no-referrer"
-                                loading="lazy"
-                                decoding="async"
+                                :name="uploaderDisplayName(uploader)"
                               />
-                              <span v-else class="linked-goods__thumb linked-goods__thumb--round linked-goods__thumb--fallback">
-                                {{ uploaderDisplayName(uploader).charAt(0) }}
-                              </span>
                               <span class="linked-goods__name uploader-list__name">
                                 {{ uploaderDisplayName(uploader) }}
                                 <span class="uploader-list__uid">UID {{ uploader.mid }}</span>
@@ -617,6 +610,7 @@ import { showGlobalToast } from '@/utils/globalToast'
 import NavBar from '@/components/common/NavBar.vue'
 import EventDateSheet from '@/components/events/EventDateSheet.vue'
 import EventBilibiliUploaderSheet from '@/components/events/EventBilibiliUploaderSheet.vue'
+import BilibiliUploaderAvatar from '@/components/events/BilibiliUploaderAvatar.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import TagInput from '@/components/common/TagInput.vue'
 import DangerConfirmDialog from '@/components/common/DangerConfirmDialog.vue'

@@ -15,7 +15,7 @@ import {
 } from '@/utils/events/dayTickets'
 import { normalizeDayLocationList } from '@/utils/events/dayLocations'
 import { resolveEventDates, normalizeEventDates, getFirstEventDate } from '@/utils/events/eventDates'
-import { normalizeBilibiliUploaderIds } from '@/utils/bilibili/users'
+import { normalizeBilibiliUploaderList } from '@/utils/bilibili/users'
 
 function normalizeOtherExpenses(expenses) {
   if (!Array.isArray(expenses)) return []
@@ -86,8 +86,9 @@ export function normalizeEvent(data) {
     tracks: normalizeTracks(data.tracks),
     linkedGoodsIds: Array.isArray(data.linkedGoodsIds) ? data.linkedGoodsIds : [],
     tags: Array.isArray(data.tags) ? data.tags : [],
-    // 活动数据只保存 UID；昵称、头像、签名、认证和粉丝数属于本机资料缓存。
-    bilibiliUploaders: normalizeBilibiliUploaderIds(data.bilibiliUploaders),
+    // 本机保留完整快照（昵称、头像等），换设备或接口被风控时仍有头像可显示；
+    // 同步边界仍会按需裁剪字段（见 supabaseAdapter/helpers.js）。
+    bilibiliUploaders: normalizeBilibiliUploaderList(data.bilibiliUploaders),
     deleted: Boolean(data.deleted),
     createdAt: data.createdAt || now,
     updatedAt: data.updatedAt || now

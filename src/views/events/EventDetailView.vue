@@ -117,18 +117,11 @@
                 :aria-label="t('events.detail.openUploaderSpace', { name: uploaderDisplayName(uploader) })"
                 @click.prevent="openUploaderSpace(uploader)"
               >
-                <img
-                  v-if="uploader.avatar"
+                <BilibiliUploaderAvatar
                   class="uploader-card__avatar"
                   :src="uploader.avatar"
-                  :alt="uploaderDisplayName(uploader)"
-                  referrerpolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                  :name="uploaderDisplayName(uploader)"
                 />
-                <span v-else class="uploader-card__avatar uploader-card__avatar--fallback">
-                  {{ uploaderDisplayName(uploader).charAt(0) }}
-                </span>
 
                 <span class="uploader-card__body">
                   <strong class="uploader-card__name">{{ uploaderDisplayName(uploader) }}</strong>
@@ -282,6 +275,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import DangerConfirmDialog from '@/components/common/DangerConfirmDialog.vue'
 import NavBar from '@/components/common/NavBar.vue'
 import LazyCachedImage from '@/components/image/LazyCachedImage.vue'
+import BilibiliUploaderAvatar from '@/components/events/BilibiliUploaderAvatar.vue'
 import PhotoPreviewViewer from '@/components/image/PhotoPreviewViewer.vue'
 import { clearRouteTransitionFallback, getPendingDetailReturnPath, runWithRouteTransition, setPendingDetailReturnPath } from '@/utils/routeTransition'
 import { hasPendingEventHeroForward, hasPendingGoodsHeroBack, playEventHeroForward, playGoodsHeroBack, prepareEventHeroBack, prepareGoodsHeroForward, getHeroBackDurationMs } from '@/utils/platform/nativeGoodsHeroTransition'
@@ -410,9 +404,21 @@ async function refreshUploaderProfiles() {
   uploaderList.value = identities.map((item) => mergeBilibiliUploaderProfile(item)).filter(Boolean)
   if (identities.length === 0) return
 
+  const missingProfile = identities.some(
+    (item) => !String(item?.name || '').trim() || !String(item?.avatar || '').trim()
+  )
   const refreshed = await refreshCachedBilibiliUploaderProfiles(identities)
   if (requestId !== uploaderRefreshRequestId) return
   uploaderList.value = refreshed.filter(Boolean)
+
+  // 旧数据/跨设备同步来的行只有 UID：补全一次快照并写回活动，
+  // 之后即使本机缓存被清、或换设备同步，也能直接显示头像。
+  if (!missingProfile || !event.value?.id) return
+  const profiles = refreshed
+    .filter((item) => item?.mid && item?.name && item?.avatar)
+    .map(({ mid, name, avatar, sign, fans, official }) => ({ mid, name, avatar, sign, fans, official }))
+  if (profiles.length === 0) return
+  await eventsStore.updateEventRecord(event.value.id, { bilibiliUploaders: profiles }).catch(() => {})
 }
 
 watch(
@@ -1218,14 +1224,7 @@ function tryPlayLinkedGoodsBackHero() {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  object-fit: cover;
   background: var(--app-surface-soft);
-}
-
-.uploader-card__avatar--fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   color: var(--app-text-secondary);
   font-size: var(--font-title);
   font-weight: 700;

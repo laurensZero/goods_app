@@ -2,6 +2,8 @@ import { fetchBilibiliUploader, normalizeBilibiliUploader } from './users'
 
 export const BILIBILI_UPLOADER_PROFILE_CACHE_KEY = 'goods_bilibili_uploader_profiles_v1'
 export const BILIBILI_UPLOADER_PROFILE_REFRESH_MS = 24 * 60 * 60 * 1000
+// 只有昵称没有头像的旧缓存也要尽快补全，但失败后 10 分钟内不重复打接口。
+export const BILIBILI_UPLOADER_INCOMPLETE_RETRY_MS = 10 * 60 * 1000
 
 const pendingRefreshes = new Map()
 
@@ -101,8 +103,13 @@ export async function refreshBilibiliUploaderProfile(base, now = Date.now()) {
   const cached = getCachedBilibiliUploaderProfile(mid)
   const fallback = mergeBilibiliUploaderProfile({ ...base, mid }, cached)
   const lastAttemptAt = Number(cached?.lastAttemptAt || cached?.fetchedAt || 0)
-  if (lastAttemptAt > 0 && Number(now) - lastAttemptAt < BILIBILI_UPLOADER_PROFILE_REFRESH_MS) {
-    return fallback
+  const age = Number(now) - lastAttemptAt
+  if (lastAttemptAt > 0) {
+    const profileComplete = Boolean(cached?.name && cached?.avatar)
+    const retryWindow = profileComplete
+      ? BILIBILI_UPLOADER_PROFILE_REFRESH_MS
+      : BILIBILI_UPLOADER_INCOMPLETE_RETRY_MS
+    if (age < retryWindow) return fallback
   }
 
   if (pendingRefreshes.has(mid)) return pendingRefreshes.get(mid)

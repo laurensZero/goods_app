@@ -60,7 +60,9 @@ export const MANIFEST_VERSION = 1
 // v22: 新增 events.bilibiliUploaders JSON 字段。
 // v23: events.bilibiliUploaders 只同步 B 站 UID；昵称、头像、签名、认证和粉丝数
 //      改为详情页按 UID 拉取并保存在本机缓存，不再进入云端活动数据。
-export const SYNC_SCHEMA_VERSION = 23
+// v24: 恢复同步完整快照（mid/name/avatar/sign/fans/official）。v23 在换设备或
+//      B 站接口被风控时头像/昵称会缺失，且本机活动行也被裁剪成只剩 UID。
+export const SYNC_SCHEMA_VERSION = 24
 
 // 其它可共享的同步相关常量
 export const IMAGE_FILE_PREFIX = 'goods-image__'
