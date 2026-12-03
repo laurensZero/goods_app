@@ -399,6 +399,8 @@
   "events.rating.dimension.queue": "待機列・動線",
   "events.rating.dimension.ticketing": "チケット争奪",
   "events.rating.dimension.value": "チケットのコスパ",
+  "events.rating.dimension.setlist": "選曲",
+  "events.rating.dimension.seatView": "座席からの見え方",
   "events.rating.feelings": "感想メモ",
   "events.rating.highlights": "良かった点",
   "events.rating.highlightsPlaceholder": "Enterで追加（例：サイン会、限定特典）",

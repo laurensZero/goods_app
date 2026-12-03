@@ -399,6 +399,8 @@
   "events.rating.dimension.queue": "대기 줄·동선",
   "events.rating.dimension.ticketing": "티켓팅",
   "events.rating.dimension.value": "티켓 가성비",
+  "events.rating.dimension.setlist": "선곡",
+  "events.rating.dimension.seatView": "좌석 시야",
   "events.rating.feelings": "감상 기록",
   "events.rating.highlights": "좋았던 점",
   "events.rating.highlightsPlaceholder": "Enter로 추가 (예: 사인회, 한정 특전)",

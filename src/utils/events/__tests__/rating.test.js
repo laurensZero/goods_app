@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   EVENT_RATING_DIMENSION_KEYS,
   computeEventRatingSummary,
+  getEventRatingDimensions,
   hasEventRatingContent,
   normalizeEventRating
 } from '../rating'
@@ -39,6 +40,14 @@ describe('normalizeEventRating', () => {
 
     expect(rating.scores).toEqual({ lineup: 6 })
     expect(rating.na).toEqual(['merch'])
+  })
+
+  it('保留演唱会专属维度，便于活动类型切换后恢复评分', () => {
+    const rating = normalizeEventRating({
+      scores: { setlist: 9, seatView: 8 }
+    })
+
+    expect(rating.scores).toEqual({ setlist: 9, seatView: 8 })
   })
 
   it('不适用项按固定维度顺序输出，便于稳定序列化', () => {
@@ -108,6 +117,39 @@ describe('computeEventRatingSummary', () => {
     expect(summary.remaining).toBe(4)
     expect(summary.complete).toBe(false)
     expect(summary.composite).toBe(8)
+  })
+
+  it('演唱会综合分包含选曲和座位视野', () => {
+    const summary = computeEventRatingSummary({
+      scores: {
+        lineup: 8,
+        merch: 8,
+        perk: 8,
+        staging: 8,
+        atmosphere: 8,
+        queue: 8,
+        ticketing: 8,
+        value: 8,
+        setlist: 10,
+        seatView: 6
+      }
+    }, 'concert')
+
+    expect(getEventRatingDimensions('concert')).toHaveLength(10)
+    expect(summary.total).toBe(10)
+    expect(summary.scored).toBe(10)
+    expect(summary.complete).toBe(true)
+    expect(summary.composite).toBe(8)
+  })
+
+  it('非演唱会不计入演唱会专属维度', () => {
+    const summary = computeEventRatingSummary({
+      scores: { setlist: 10, seatView: 10 }
+    }, 'exhibition')
+
+    expect(summary.total).toBe(8)
+    expect(summary.scored).toBe(0)
+    expect(summary.hasAny).toBe(false)
   })
 
   it('全部标为不适用时不算完成，也没有综合分', () => {

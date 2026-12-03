@@ -126,7 +126,7 @@ const typeChipClass = computed(() => getEventTypeChipClass(props.event.type))
 const showsTracks = computed(() => typeShowsTracks(props.event.type, presets.eventTypes))
 const ratingScore = computed(() => {
   if (!props.showRatingBadge) return ''
-  const summary = computeEventRatingSummary(props.event.rating)
+  const summary = computeEventRatingSummary(props.event.rating, props.event.type)
   return summary.complete && summary.composite != null ? summary.composite.toFixed(1) : ''
 })
 const dateDisplay = computed(() => formatEventDateDisplay(props.event, {

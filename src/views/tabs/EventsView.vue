@@ -790,7 +790,7 @@ const ratingGroups = computed(() => {
   }
 
   for (const event of filteredEvents.value) {
-    const summary = computeEventRatingSummary(event.rating)
+    const summary = computeEventRatingSummary(event.rating, event.type)
     if (summary.complete && summary.composite != null) {
       bandMap.get(ratingBandKey(summary.composite)).items.push({
         event,

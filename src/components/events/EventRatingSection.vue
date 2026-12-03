@@ -1,6 +1,6 @@
 <!--
   活动详情页的「我的评分」：摘要卡 + 评分 / 感受编辑面板。
-  - 0-10 整数，8 个维度；不适用项不计入均分，也不算缺项
+  - 0-10 整数；演唱会会额外显示「座位视野」「选曲」两个维度
   - 综合分不落库，由 utils/events/rating.js 实时计算
   - 面板开关由宿主 view 控制，返回键也由 view 统一处理
 -->
@@ -194,10 +194,10 @@ import { useI18n } from 'vue-i18n'
 import AppSheet from '@/components/common/AppSheet.vue'
 import TagInput from '@/components/common/TagInput.vue'
 import {
-  EVENT_RATING_DIMENSIONS,
-  EVENT_RATING_GROUPS,
   EVENT_RATING_SCORE_MAX,
   computeEventRatingSummary,
+  getEventRatingDimensions,
+  getEventRatingGroups,
   hasEventRatingContent,
   normalizeEventRating
 } from '@/utils/events/rating'
@@ -206,25 +206,26 @@ const { t } = useI18n()
 
 const props = defineProps({
   rating: { type: Object, default: null },
-  sheetOpen: { type: Boolean, default: false }
+  sheetOpen: { type: Boolean, default: false },
+  eventType: { type: String, default: '' }
 })
 
 const emit = defineEmits(['save', 'update:sheetOpen'])
 
-const dimensions = EVENT_RATING_DIMENSIONS
-const groups = EVENT_RATING_GROUPS.map((group) => ({
+const dimensions = computed(() => getEventRatingDimensions(props.eventType))
+const groups = computed(() => getEventRatingGroups(props.eventType).map((group) => ({
   key: group.key,
-  dimensions: group.dimensionKeys.map((key) => EVENT_RATING_DIMENSIONS.find((item) => item.key === key))
-}))
+  dimensions: group.dimensionKeys.map((key) => dimensions.value.find((item) => item.key === key))
+})))
 const scoreSteps = Array.from(
   { length: EVENT_RATING_SCORE_MAX + 1 },
   (_, index) => index
 )
 
-const summary = computed(() => computeEventRatingSummary(props.rating))
+const summary = computed(() => computeEventRatingSummary(props.rating, props.eventType))
 
 const draft = ref(normalizeEventRating(null))
-const draftSummary = computed(() => computeEventRatingSummary(draft.value))
+const draftSummary = computed(() => computeEventRatingSummary(draft.value, props.eventType))
 
 const progressText = computed(() => t('events.rating.progress', {
   scored: summary.value.scored,

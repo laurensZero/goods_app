@@ -27,7 +27,42 @@ export const EVENT_RATING_DIMENSIONS = EVENT_RATING_GROUPS.flatMap((group) =>
 
 export const EVENT_RATING_DIMENSION_KEYS = EVENT_RATING_DIMENSIONS.map((item) => item.key)
 
-const DIMENSION_KEY_SET = new Set(EVENT_RATING_DIMENSION_KEYS)
+const EVENT_RATING_CONCERT_DIMENSION_KEYS_BY_GROUP = {
+  content: ['setlist'],
+  experience: ['seatView']
+}
+
+export const EVENT_RATING_CONCERT_DIMENSION_KEYS = Object.values(
+  EVENT_RATING_CONCERT_DIMENSION_KEYS_BY_GROUP
+).flat()
+
+const EVENT_RATING_ALL_DIMENSION_KEYS = [
+  ...EVENT_RATING_DIMENSION_KEYS,
+  ...EVENT_RATING_CONCERT_DIMENSION_KEYS
+]
+
+export function isConcertEventType(eventType) {
+  return String(eventType || '').trim() === 'concert'
+}
+
+export function getEventRatingGroups(eventType) {
+  const concert = isConcertEventType(eventType)
+  return EVENT_RATING_GROUPS.map((group) => ({
+    key: group.key,
+    dimensionKeys: [
+      ...group.dimensionKeys,
+      ...(concert ? (EVENT_RATING_CONCERT_DIMENSION_KEYS_BY_GROUP[group.key] || []) : [])
+    ]
+  }))
+}
+
+export function getEventRatingDimensions(eventType) {
+  return getEventRatingGroups(eventType).flatMap((group) =>
+    group.dimensionKeys.map((key) => ({ key, group: group.key }))
+  )
+}
+
+const DIMENSION_KEY_SET = new Set(EVENT_RATING_ALL_DIMENSION_KEYS)
 const REVISIT_VALUES = new Set(['yes', 'maybe', 'no'])
 const MAX_TAGS = 20
 const MAX_TAG_LENGTH = 24
@@ -56,7 +91,7 @@ export function normalizeEventRating(value) {
 
   /** @type {Record<string, number>} */
   const scores = {}
-  for (const key of EVENT_RATING_DIMENSION_KEYS) {
+  for (const key of EVENT_RATING_ALL_DIMENSION_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(rawScores, key)) continue
     const rawScore = rawScores[key]
     // null / undefined / 空串 / 布尔值不能当成 0 分
@@ -78,7 +113,7 @@ export function normalizeEventRating(value) {
   return {
     scores,
     // 按维度固定顺序输出，保证同内容序列化结果稳定
-    na: EVENT_RATING_DIMENSION_KEYS.filter((key) => naSet.has(key)),
+    na: EVENT_RATING_ALL_DIMENSION_KEYS.filter((key) => naSet.has(key)),
     highlights: normalizeTagList(source.highlights),
     pitfalls: normalizeTagList(source.pitfalls),
     revisit: REVISIT_VALUES.has(source.revisit) ? source.revisit : '',
@@ -105,13 +140,14 @@ export function hasEventRatingContent(value) {
  * - remaining：还差几项（不把不适用算进去）
  * @param {unknown} value
  */
-export function computeEventRatingSummary(value) {
+export function computeEventRatingSummary(value, eventType) {
   const rating = normalizeEventRating(value)
+  const dimensionKeys = getEventRatingDimensions(eventType).map((item) => item.key)
   const naSet = new Set(rating.na)
 
   let scoreSum = 0
   let scored = 0
-  for (const key of EVENT_RATING_DIMENSION_KEYS) {
+  for (const key of dimensionKeys) {
     if (naSet.has(key)) continue
     const score = rating.scores[key]
     if (typeof score !== 'number') continue
@@ -119,14 +155,16 @@ export function computeEventRatingSummary(value) {
     scored += 1
   }
 
-  const total = EVENT_RATING_DIMENSION_KEYS.length
-  const naCount = rating.na.length
+  const total = dimensionKeys.length
+  const activeNaKeys = dimensionKeys.filter((key) => naSet.has(key))
+  const activeScoreKeys = dimensionKeys.filter((key) => typeof rating.scores[key] === 'number')
+  const naCount = activeNaKeys.length
   const applicable = total - naCount
   const remaining = Math.max(0, applicable - scored)
   const complete = applicable > 0 && scored === applicable
   const hasAny = (
-    Object.keys(rating.scores).length > 0 ||
-    naCount > 0 ||
+    activeScoreKeys.length > 0 ||
+    activeNaKeys.length > 0 ||
     rating.highlights.length > 0 ||
     rating.pitfalls.length > 0 ||
     !!rating.revisit

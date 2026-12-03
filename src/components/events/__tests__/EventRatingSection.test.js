@@ -36,6 +36,15 @@ const COMPLETE_RATING = {
   na: []
 }
 
+const COMPLETE_CONCERT_RATING = {
+  scores: {
+    ...COMPLETE_RATING.scores,
+    setlist: 9,
+    seatView: 6
+  },
+  na: []
+}
+
 describe('EventRatingSection', () => {
   it('没有评分时展示空状态和开始入口', () => {
     const wrapper = mountSection()
@@ -48,6 +57,17 @@ describe('EventRatingSection', () => {
     expect(wrapper.text()).toContain('综合评分')
     expect(wrapper.text()).toContain('6.8')
     expect(wrapper.text()).toContain('已评 8/8 项')
+  })
+
+  it('演唱会显示选曲和座位视野两个专属维度', () => {
+    const wrapper = mountSection({
+      eventType: 'concert',
+      rating: COMPLETE_CONCERT_RATING
+    })
+
+    expect(wrapper.text()).toContain('选曲')
+    expect(wrapper.text()).toContain('座位视野')
+    expect(wrapper.text()).toContain('已评 10/10 项')
   })
 
   it('未评完时只展示进度，不展示综合分标题', () => {

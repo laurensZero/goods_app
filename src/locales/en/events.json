@@ -399,6 +399,8 @@
   "events.rating.dimension.queue": "Queue & flow",
   "events.rating.dimension.ticketing": "Ticket rush",
   "events.rating.dimension.value": "Ticket value",
+  "events.rating.dimension.setlist": "Setlist selection",
+  "events.rating.dimension.seatView": "Seat view",
   "events.rating.feelings": "Notes",
   "events.rating.highlights": "Highlights",
   "events.rating.highlightsPlaceholder": "Press Enter to add, e.g. signing session, limited bonus",

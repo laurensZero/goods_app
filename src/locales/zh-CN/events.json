@@ -399,6 +399,8 @@
   "events.rating.dimension.queue": "排队与动线",
   "events.rating.dimension.ticketing": "抢票体验",
   "events.rating.dimension.value": "门票性价比",
+  "events.rating.dimension.setlist": "选曲",
+  "events.rating.dimension.seatView": "座位视野",
   "events.rating.feelings": "感受记录",
   "events.rating.highlights": "亮点",
   "events.rating.highlightsPlaceholder": "输入后回车，例如：签售、限定特典",

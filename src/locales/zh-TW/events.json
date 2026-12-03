@@ -399,6 +399,8 @@
   "events.rating.dimension.queue": "排隊與動線",
   "events.rating.dimension.ticketing": "搶票體驗",
   "events.rating.dimension.value": "門票性價比",
+  "events.rating.dimension.setlist": "選曲",
+  "events.rating.dimension.seatView": "座位視野",
   "events.rating.feelings": "感受記錄",
   "events.rating.highlights": "亮點",
   "events.rating.highlightsPlaceholder": "輸入後按 Enter，例如：簽售、限定特典",

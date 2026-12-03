@@ -93,6 +93,7 @@
           <EventRatingSection
             v-model:sheet-open="showRatingSheet"
             :rating="event.rating"
+            :event-type="event.type"
             @save="handleSaveRating"
           />
 
