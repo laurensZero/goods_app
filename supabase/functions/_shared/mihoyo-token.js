@@ -18,8 +18,15 @@
 export const DS_SALT_APP_LOGIN = "IZPgfb0dRPtBeLuFkdDznSZ6f4wWt6y2"
 /** 国服 passport v2 接口盐（与 scripts/mihoyo-get-stoken.mjs 的 DS_SALT_X4 一致） */
 export const DS_SALT_X4 = "xV8v4Qu54lUKrEYFZkJhB8cuOh9Asafs"
+/** passport SDK RequestUtils.SALT_PROD（ma-cn-session/app/exchange 专用，非 X4） */
+export const DS_SALT_PROD = "JwYDpKvLj6MrMqqYU6jTKF17KNO2PXoS"
 const MIYOUSHE_REFRESH_URL = "https://passport-api.mihoyo.com/account/auth/api/getCookieAccountInfoBySToken"
 const MIYOUSHE_LTOKEN_URL = "https://passport-api.mihoyo.com/account/auth/api/getLTokenBySToken"
+// 2026-11-20 米游社改版后唯一可用的 stoken 换票通道（与 App 端
+// src/utils/mihoyo/stokenRefresh.js 同一套配方；老的 passport GET 全线 -100/1002）
+const MIYOUSHE_EXCHANGE_URL = "https://passport-api.mihoyo.com/account/ma-cn-session/app/exchange"
+const MIYOUSHE_EXCHANGE_APP_VERSION = "2.118.1"
+const MIYOUSHE_EXCHANGE_SDK_VERSION = "2.44.0"
 const HOYOLAB_REFRESH_URL = "https://sg-public-api.hoyoverse.com/account/ma-passport/token/getBySToken"
 
 // ---------------- MD5（纯 JS，Deno/Node 通用；WebCrypto 不提供 md5） ----------------
@@ -81,6 +88,17 @@ export function makeDsAppLogin({ query = "", body = "", t, r } = {}) {
   return `${ts},${rand},${sign}`
 }
 
+/**
+ * exchange 通道的 SALT_PROD 签名：带 body、无 query。
+ * 与 App 端 makeMihoyoDsProd 一致。
+ */
+export function makeDsProd(body, { t, r } = {}) {
+  const ts = t || String(Math.floor(Date.now() / 1000))
+  const rand = r || String(Math.floor(Math.random() * 100000) + 100001)
+  const sign = md5hex(`salt=${DS_SALT_PROD}&t=${ts}&r=${rand}&b=${body}&q=`)
+  return `${ts},${rand},${sign}`
+}
+
 // ---------------- secret 解析 ----------------
 
 /**
@@ -120,15 +138,85 @@ function makeDevice() {
   return { deviceId: uuid, deviceFp: fp }
 }
 
+/**
+ * exchange 请求体。字段顺序必须是 Gson HashMap 哈希序（mid → dst_token_type →
+ * src_token；src_token 内 token_type → token），换序会让 DS 校验失败。
+ */
+export function buildExchangeRequestBody({ stoken, mid, dstTokenType }) {
+  return `{"mid":"${mid}","dst_token_type":${dstTokenType},"src_token":{"token_type":1,"token":"${stoken}"}}`
+}
+
+/**
+ * 按 mid 派生稳定设备指纹：同一 mid 每次刷新都是同一台“设备”，
+ * 避免每次随机设备触发 -502/-5300（设备与 stoken 签发设备不一致）。
+ */
+function stableDevice(mid) {
+  const hex = md5hex(`mihoyo-device:${mid}`)
+  const deviceId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+  return { deviceId: deviceId.toUpperCase(), deviceFp: hex.slice(0, 13) }
+}
+
+/** 单次 exchange 换票：dstTokenType 2 = ltoken(v2)，4 = cookie_token(v2) */
+async function miyousheExchange(auth, dstTokenType, device) {
+  const body = buildExchangeRequestBody({ stoken: auth.stoken, mid: auth.mid, dstTokenType })
+  const res = await fetch(MIYOUSHE_EXCHANGE_URL, {
+    method: "POST",
+    signal: AbortSignal.timeout(15000),
+    headers: {
+      "User-Agent": "okhttp/4.9.3",
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "x-rpc-app_id": "bll8iq97cem8",
+      "x-rpc-client_type": "2",
+      "x-rpc-device_id": device.deviceId,
+      "x-rpc-device_fp": device.deviceFp,
+      "x-rpc-device_name": "K",
+      "x-rpc-device_model": "K",
+      "x-rpc-sys_version": "12",
+      "x-rpc-game_biz": "bbs_cn",
+      "x-rpc-app_version": MIYOUSHE_EXCHANGE_APP_VERSION,
+      "x-rpc-sdk_version": MIYOUSHE_EXCHANGE_SDK_VERSION,
+      "x-rpc-account_version": MIYOUSHE_EXCHANGE_SDK_VERSION,
+      DS: makeDsProd(body),
+    },
+    body,
+  })
+  const json = await res.json()
+  if (json?.retcode !== 0) {
+    const retcode = json?.retcode
+    const hint = retcode === -502 || retcode === -5300 ? "（设备与 stoken 签发设备不一致）" : ""
+    throw new Error(`exchange retcode=${retcode} ${json?.message || ""}${hint}`)
+  }
+  return {
+    token: String(json?.data?.token?.token || ""),
+    uid: String(json?.data?.user_info?.uid ?? ""),
+  }
+}
+
 export async function refreshMiyousheToken(auth) {
-  // 变体回退链：mihoyo 风控对不同请求形态/出口 IP 的容忍度会变（2026-11-20 起数据面
-  // 出口开始回 -464），轮着试，哪个过用哪个。形态对齐 scripts/mihoyo-get-stoken.mjs。
-  const attempts = [
-    (device) => miyousheRefreshAttempt(auth, device, { salt: DS_SALT_X4, signQuery: true, clientType: "2" }),
-    (device) => miyousheRefreshAttempt(auth, device, { salt: DS_SALT_APP_LOGIN, signQuery: false, clientType: "2" }),
-    (device) => miyousheRefreshAttempt(auth, device, { salt: DS_SALT_X4, signQuery: true, clientType: "5" }),
-  ]
+  // 主通道：2026-11-20 米游社改版后的 ma-cn-session/app/exchange。
+  // 老的 passport GET（getCookieAccountInfoBySToken / getLTokenBySToken）已被
+  // -100/1002 下线，仅保留在下面当兜底。
+  const device = stableDevice(auth.mid)
   const errors = []
+  try {
+    const cookie = await miyousheExchange(auth, 4, device)
+    if (cookie.token) {
+      // ltoken 拉取失败不阻塞——cookie 里没有它时 wapi 会报未登录，由调用方兜底
+      const ltoken = await miyousheExchange(auth, 2, device).catch(() => null)
+      return { uid: cookie.uid, cookieToken: cookie.token, ltoken: ltoken?.token || "" }
+    }
+    errors.push("exchange 返回空 cookie_token")
+  } catch (e) {
+    errors.push(e?.message || String(e))
+  }
+
+  // 兜底：11-20 前的 passport GET 变体链（风控对不同形态容忍度会变，轮着试）
+  const attempts = [
+    (dev) => miyousheRefreshAttempt(auth, dev, { salt: DS_SALT_X4, signQuery: true, clientType: "2" }),
+    (dev) => miyousheRefreshAttempt(auth, dev, { salt: DS_SALT_APP_LOGIN, signQuery: false, clientType: "2" }),
+    (dev) => miyousheRefreshAttempt(auth, dev, { salt: DS_SALT_X4, signQuery: true, clientType: "5" }),
+  ]
   for (const attempt of attempts) {
     let refreshed
     try {
@@ -142,7 +230,7 @@ export async function refreshMiyousheToken(auth) {
     const ltoken = await miyousheFetchLtoken(auth, refreshed.cookieToken).catch(() => "")
     return { uid: refreshed.uid, cookieToken: refreshed.cookieToken, ltoken }
   }
-  throw new Error(`miyoushe stoken 续期失败（3 种形态全试过）：${errors.join(" | ")}`)
+  throw new Error(`miyoushe stoken 续期失败：${errors.join(" | ")}`)
 }
 
 /** stoken_v2 → ltoken（getLTokenBySToken，client_type=5；best-effort） */
