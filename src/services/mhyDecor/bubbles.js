@@ -18,7 +18,7 @@ const CACHE_KEY = 'mhy_bubble_catalog_v1'
 /** 目录变更不频繁，6 小时够；强制刷新走 force */
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000
 const SELECT_COLUMNS =
-  'id, source, game, name, description, url, bg_color, gif_url, pag_url, animated, sort, mirror_url, thumb_url'
+  'id, source, game, name, description, url, bg_color, gif_url, pag_url, animated, sort, mirror_url, thumb_url, dedup_group'
 
 /**
  * @typedef {object} BubbleItem
@@ -33,6 +33,7 @@ const SELECT_COLUMNS =
  * @property {boolean} a 是否动图
  * @property {string} m Supabase Storage 整图镜像（回填中，可能为空串）
  * @property {string} t 云端预压缩 128px 静态 webp（回填中，可能为空串）
+ * @property {string} dg 管理台手工绑定的同图组（空串 = 未绑定）
  */
 
 /** @type {BubbleItem[] | null} */
@@ -66,8 +67,14 @@ export function normalizeBubbleRow(row) {
     a: (row.animated ?? row.a) === true,
     // 镜像/缩略图由云端脚本回填，可能为 ''；同样的地址规整（只留纯路径）
     m: String(row.mirror_url ?? row.m ?? '').trim().split('?')[0],
-    t: String(row.thumb_url ?? row.t ?? '').trim().split('?')[0]
+    t: String(row.thumb_url ?? row.t ?? '').trim().split('?')[0],
+    dg: String(row.dedup_group ?? row.dg ?? '').trim()
   }
+}
+
+/** 同图绑定时的保留优先级：动图 > 米游社 > 先出现的 */
+function bubbleScore(item) {
+  return (item.a ? 2 : 0) + (item.s === 'miyoushe' ? 1 : 0)
 }
 
 /**
@@ -76,11 +83,22 @@ export function normalizeBubbleRow(row) {
  */
 export function normalizeBubbleRows(rows) {
   const seen = new Set()
+  /** @type {Map<string, number>} 手工绑定组 → out 下标 */
+  const byGroup = new Map()
   const out = []
   for (const row of Array.isArray(rows) ? rows : []) {
     const item = normalizeBubbleRow(row)
     if (!item || seen.has(item.i)) continue
     seen.add(item.i)
+    // 管理台绑定的同图组只留一条（优先级同上）
+    if (item.dg) {
+      const index = byGroup.get(item.dg)
+      if (index !== undefined) {
+        if (bubbleScore(item) > bubbleScore(out[index])) out[index] = item
+        continue
+      }
+      byGroup.set(item.dg, out.length)
+    }
     out.push(item)
   }
   return out

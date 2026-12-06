@@ -13,12 +13,12 @@ import { getSupabaseClient } from '@/utils/sync/supabaseClient'
 import { readPersisted, writePersisted } from '@/utils/platform/storage'
 import { pendantContentKey } from '@/utils/mhyDecor/cdn'
 
-// v2：紧凑项新增 m/t（mirror_url/thumb_url），旧缓存结构没有这两个字段，直接换代
-const CACHE_KEY = 'mhy_decor_catalog_v2'
+// v3：新增 dg（手工绑定同图组），旧缓存没有该字段，换代后立即拉新目录
+const CACHE_KEY = 'mhy_decor_catalog_v3'
 /** 目录变更不频繁，6 小时够；强制刷新走 force */
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000
 const SELECT_COLUMNS =
-  'id, source, game, name, description, url, mirror_url, thumb_url, animated, sort'
+  'id, source, game, name, description, url, mirror_url, thumb_url, animated, sort, dedup_group'
 
 /**
  * @typedef {object} PendantItem
@@ -31,6 +31,7 @@ const SELECT_COLUMNS =
  * @property {string} m Supabase Storage 整图镜像（HoYoLAB 图的国内加速副本；米游社条目为空串）
  * @property {string} t 云端预压缩 128px 静态 webp（动图为首帧；米游社条目为空串）
  * @property {boolean} a 是否动图
+ * @property {string} dg 管理台手工绑定的同图组（空串 = 未绑定）
  */
 
 /** @type {PendantItem[] | null} */
@@ -60,7 +61,8 @@ export function normalizePendantRow(row) {
     // 镜像/缩略图由云端脚本回填，米游社条目两列为 ''；同样的地址规整（只留纯路径）
     m: String(row.mirror_url ?? row.m ?? '').trim().split('?')[0],
     t: String(row.thumb_url ?? row.t ?? '').trim().split('?')[0],
-    a: (row.animated ?? row.a) === true
+    a: (row.animated ?? row.a) === true,
+    dg: String(row.dedup_group ?? row.dg ?? '').trim()
   }
 }
 
@@ -80,6 +82,8 @@ export function normalizePendantRows(rows) {
   const seenIds = new Set()
   /** @type {Map<string, number>} 图片内容键 → out 下标 */
   const byContent = new Map()
+  /** @type {Map<string, number>} 手工绑定组 → out 下标 */
+  const byGroup = new Map()
   const out = []
   for (const row of Array.isArray(rows) ? rows : []) {
     const item = normalizePendantRow(row)
@@ -89,13 +93,19 @@ export function normalizePendantRows(rows) {
     // 同一张图会被官方目录重复收录（不同 id / 不同名字，文件名 hash 相同）。
     // 只按 id 去重会漏，这里按内容键再压一遍；保留优先级与同步脚本一致：
     // 能播动画 > 米游社（阿里 OSS 国内直连快）> 先出现的。
-    const key = pendantContentKey(item.u)
-    const existing = byContent.get(key)
-    if (existing !== undefined) {
-      if (pendantScore(item) > pendantScore(out[existing])) out[existing] = item
+    // 跨源不同文件（文件名 hash 不同、dhash 只差几位）的重复由管理台手工绑定
+    // dedup_group 兜底，命中也按同一优先级压掉。
+    const contentKey = pendantContentKey(item.u)
+    let index = byContent.get(contentKey)
+    if (index === undefined && item.dg) index = byGroup.get(item.dg)
+    if (index !== undefined) {
+      if (pendantScore(item) > pendantScore(out[index])) out[index] = item
+      byContent.set(contentKey, index)
+      if (item.dg) byGroup.set(item.dg, index)
       continue
     }
-    byContent.set(key, out.length)
+    byContent.set(contentKey, out.length)
+    if (item.dg) byGroup.set(item.dg, out.length)
     out.push(item)
   }
   return out

@@ -79,7 +79,20 @@ const counts = computed(() => {
   return { total, on, tombstone: total - on }
 })
 
-// ── 同图组标注：pixel_hash（感知哈希）或 content_key（URL 内容键）相同的行互为相似 ──
+// ── 同图组标注：pixel_hash（感知哈希，容差 2 位）/ content_key（URL 内容键）/ dedup_group（手工绑定）──
+const PIXEL_NEAR_BITS = 2
+
+/** 64 位 dhash 的汉明距离；用 BigInt，Number 存不下 64 位 */
+function hammingHex(a, b) {
+  let x = BigInt('0x' + a) ^ BigInt('0x' + b)
+  let n = 0
+  while (x) {
+    n += Number(x & 1n)
+    x >>= 1n
+  }
+  return n
+}
+
 const similarMap = computed(() => {
   const parent = new Map()
   function find(key) {
@@ -93,23 +106,31 @@ const similarMap = computed(() => {
     const rb = find(b)
     if (ra !== rb) parent.set(rb, ra)
   }
-  const byPixel = new Map()
+  const byPixel = []
   const byKey = new Map()
+  const byGroup = new Map()
   allRows.value.forEach((row, index) => {
     if (row.pixel_hash) {
-      const k = 'px:' + row.pixel_hash
-      if (byPixel.has(k)) union(byPixel.get(k), String(index))
-      else byPixel.set(k, String(index))
+      // 同一张图不同编码/尺寸 dhash 会差 1~2 位（例：hy:2464 vs ms:10313 差 1 位），
+      // 精确相等会漏，这里按最近代表聚簇
+      const hit = byPixel.find((rep) => hammingHex(rep.hash, row.pixel_hash) <= PIXEL_NEAR_BITS)
+      if (hit) union(hit.key, String(index))
+      else byPixel.push({ hash: row.pixel_hash, key: String(index) })
     }
     if (row.content_key) {
       const k = 'ck:' + row.content_key
       if (byKey.has(k)) union(byKey.get(k), String(index))
       else byKey.set(k, String(index))
     }
+    if (row.dedup_group) {
+      const k = 'dg:' + row.dedup_group
+      if (byGroup.has(k)) union(byGroup.get(k), String(index))
+      else byGroup.set(k, String(index))
+    }
   })
   const groups = new Map()
   allRows.value.forEach((row, index) => {
-    if (!row.pixel_hash && !row.content_key) return
+    if (!row.pixel_hash && !row.content_key && !row.dedup_group) return
     const root = find(String(index))
     if (!groups.has(root)) groups.set(root, [])
     groups.get(root).push(row)
@@ -238,6 +259,64 @@ async function toggleItem(item) {
   }
 }
 
+// ── 手工绑定同图 ──
+// 自动标注依赖 content_key / pixel_hash，跨源「同一张图被两家各传一次、文件名和
+// dhash 都对不上」的情况只能人工兜底：绑定后写同一个 dedup_group，客户端按它去重。
+const bindKeyword = ref('')
+const bindCandidates = computed(() => {
+  const src = editingItem.value
+  if (!src) return []
+  const q = bindKeyword.value.trim().toLowerCase()
+  return allRows.value
+    .filter((row) => row.id !== src.id)
+    .filter((row) => !q || `${row.name || ''}\n${row.id}`.toLowerCase().includes(q))
+    .slice(0, 60)
+})
+
+/** 编辑中这条所在的同图组（含自动 hash 命中和手工绑定） */
+const editingGroup = computed(() => {
+  const item = editingItem.value
+  if (!item) return []
+  return similarMap.value.get(item.id) || [item]
+})
+
+const decorScore = (row) => (row.animated ? 2 : 0) + (row.source === 'miyoushe' ? 1 : 0)
+
+async function bindWith(target) {
+  const src = editingItem.value
+  if (!src || !target) return
+  // 保留优先级与客户端一致：动图 > 米游社 > 先出现的（这里以当前编辑行为先）
+  const keep = decorScore(target) > decorScore(src) ? target : src
+  const drop = keep.id === src.id ? target : src
+  const group = src.dedup_group || target.dedup_group || `mg:${keep.id}`
+  try {
+    await patchDecorRow(kind.value, keep.id, { dedup_group: group, enabled: true })
+    await patchDecorRow(kind.value, drop.id, { dedup_group: group, enabled: false })
+    logAudit(`decor.${kind.value}.bind`, `${keep.id} ← ${drop.id} (${group})`)
+    bindKeyword.value = ''
+    status.value = { text: `已绑定同图：保留 ${keep.id}，${drop.id} 已下架。`, type: 'ok' }
+    await load()
+    // 刷新后把编辑对象换成最新的那行
+    editingItem.value = allRows.value.find((row) => row.id === keep.id) || null
+  } catch (e) {
+    status.value = { text: e?.message || '绑定失败。', type: 'error' }
+  }
+}
+
+async function unbindGroup(row) {
+  const members = (similarMap.value.get(row.id) || [row]).filter((m) => m.dedup_group)
+  if (!members.length) return
+  try {
+    for (const m of members) await patchDecorRow(kind.value, m.id, { dedup_group: '' })
+    logAudit(`decor.${kind.value}.unbind`, members.map((m) => m.id).join(','))
+    status.value = { text: `已解除手工绑定：${members.map((m) => m.id).join('、')}`, type: 'ok' }
+    await load()
+    editingItem.value = allRows.value.find((x) => x.id === row.id) || null
+  } catch (e) {
+    status.value = { text: e?.message || '解绑失败。', type: 'error' }
+  }
+}
+
 onMounted(load)</script>
 
 <template>
@@ -341,9 +420,12 @@ onMounted(load)</script>
   >
     <DecorForm :kind="kind" :editing="editingItem" @submit="onSubmit" @close="closeDrawer" />
 
-    <div v-if="editingItem && similarMap.has(editingItem.id)" class="decor-siblings">
-      <p class="decor-siblings__title">同图组（{{ similarMap.get(editingItem.id).length }} 条，含本条）</p>
-      <div v-for="sib in similarMap.get(editingItem.id)" :key="sib.id" class="decor-siblings__row">
+    <div v-if="editingItem" class="decor-siblings">
+      <p class="decor-siblings__title">
+        同图组（{{ editingGroup.length }} 条，含本条）
+        <span v-if="editingItem.dedup_group" class="decor-siblings__tag">手工绑定</span>
+      </p>
+      <div v-for="sib in editingGroup" :key="sib.id" class="decor-siblings__row">
         <img v-if="previewSrc(sib)" :src="previewSrc(sib)" alt="" class="decor-siblings__thumb" @error="onPreviewError(sib)" />
         <span class="decor-siblings__name">{{ sib.name || sib.id }}</span>
         <span class="decor-siblings__id">{{ sib.id }}</span>
@@ -357,6 +439,37 @@ onMounted(load)</script>
           禁用
         </button>
       </div>
+
+      <!-- 自动标注漏掉的重复（跨源、文件名/感知哈希都对不上）在这里手工绑定 -->
+      <p class="decor-bind__hint">
+        重复会自动标注（文件名 hash / 感知哈希，容差 2 位）；对不上时手动绑定：
+        绑定后两行写同一个 dedup_group，客户端只展示一条，另一条自动下架。
+      </p>
+      <SearchInput v-model="bindKeyword" placeholder="搜索要绑定的条目（名称 / ID）…" />
+      <div v-if="bindCandidates.length" class="decor-bind__list">
+        <button
+          v-for="cand in bindCandidates"
+          :key="cand.id"
+          type="button"
+          class="decor-bind__item"
+          @click="bindWith(cand)"
+        >
+          <img v-if="previewSrc(cand)" :src="previewSrc(cand)" alt="" class="decor-siblings__thumb" @error="onPreviewError(cand)" />
+          <span class="decor-siblings__name">{{ cand.name || cand.id }}</span>
+          <span class="decor-siblings__id">{{ cand.id }}</span>
+          <StatusPill :status="cand.enabled ? 'ok' : 'warn'" :label="cand.enabled ? '启用' : '墓碑'" />
+        </button>
+      </div>
+      <p v-else class="decor-bind__hint">没有匹配的条目。</p>
+
+      <button
+        v-if="editingItem.dedup_group"
+        class="btn btn--sm btn--soft"
+        type="button"
+        @click="unbindGroup(editingItem)"
+      >
+        解除手工绑定
+      </button>
     </div>
   </PanelDrawer>
 </template>
@@ -543,5 +656,51 @@ onMounted(load)</script>
 .decor-siblings__id {
   opacity: 0.6;
   font-family: monospace;
+}
+
+.decor-siblings__tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  background: rgba(64, 158, 255, 0.16);
+  color: #409eff;
+}
+
+.decor-bind__hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  opacity: 0.62;
+}
+
+.decor-bind__list {
+  display: grid;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--admin-surface-soft, rgba(127, 127, 127, 0.1));
+}
+
+.decor-bind__item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 5px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.decor-bind__item:hover {
+  background: var(--admin-surface-hover, rgba(127, 127, 127, 0.16));
 }
 </style>

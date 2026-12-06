@@ -77,7 +77,8 @@ describe('normalizeBubbleRow', () => {
       gif: '',
       a: false,
       m: '',
-      t: ''
+      t: '',
+      dg: ''
     })
   })
 
@@ -104,7 +105,8 @@ describe('normalizeBubbleRow', () => {
       gif: 'https://bbs-static.miyoushe.com/b.gif?sign=xyz',
       a: true,
       m: 'https://abc.supabase.co/storage/v1/object/public/mhy-decor/mirror/b.png',
-      t: 'https://abc.supabase.co/storage/v1/object/public/mhy-decor/thumb/b.webp'
+      t: 'https://abc.supabase.co/storage/v1/object/public/mhy-decor/thumb/b.webp',
+      dg: ''
     })
   })
 
@@ -130,7 +132,8 @@ describe('normalizeBubbleRow', () => {
       gif: 'https://x/b.gif',
       a: true,
       m: 'https://abc.supabase.co/storage/v1/object/public/mhy-decor/mirror/b.png',
-      t: 'https://abc.supabase.co/storage/v1/object/public/mhy-decor/thumb/b.webp'
+      t: 'https://abc.supabase.co/storage/v1/object/public/mhy-decor/thumb/b.webp',
+      dg: 'mg:msb:2'
     }
     expect(normalizeBubbleRow(cached)).toEqual(cached)
   })

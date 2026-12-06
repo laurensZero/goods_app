@@ -67,7 +67,8 @@ describe('normalizePendantRow', () => {
       u: 'https://bbs-static.miyoushe.com/a.png',
       m: '',
       t: '',
-      a: false
+      a: false,
+      dg: ''
     })
   })
 
@@ -90,7 +91,8 @@ describe('normalizePendantRow', () => {
       u: 'https://upload-os-bbs.hoyolab.com/b.webp',
       m: 'https://abc.supabase.co/storage/v1/object/public/mhy-decor/mirror/b.webp',
       t: 'https://abc.supabase.co/storage/v1/object/public/mhy-decor/thumb/b.webp',
-      a: true
+      a: true,
+      dg: ''
     })
   })
 
@@ -115,7 +117,8 @@ describe('normalizePendantRow', () => {
       u: 'https://x/b.webp',
       m: 'https://abc.supabase.co/storage/v1/object/public/mhy-decor/mirror/b.webp',
       t: 'https://abc.supabase.co/storage/v1/object/public/mhy-decor/thumb/b.webp',
-      a: true
+      a: true,
+      dg: ''
     })
   })
 
@@ -173,6 +176,39 @@ describe('normalizePendantRows 同图去重', () => {
     ])
     expect(items).toHaveLength(2)
   })
+
+  it('管理台手工绑定的同图组（dedup_group）只留一条，优先米游社', async () => {
+    const { normalizePendantRows } = await load()
+    const items = normalizePendantRows([
+      // 两家各传一次：文件名不同、名字也不同，只有 dedup_group 相同
+      {
+        ...ROW,
+        id: 'hy:2464',
+        source: 'hoyolab',
+        name: '赛维里安头像框',
+        url: 'https://upload-os-bbs.hoyolab.com/upload/2026/10/16/aaaa_1.png',
+        dedup_group: 'mg:ms:10313'
+      },
+      {
+        ...ROW,
+        id: 'ms:10313',
+        source: 'miyoushe',
+        name: '赛维里安主题头像挂件',
+        url: 'https://bbs-static.miyoushe.com/static/2026/12/04/bbbb_2.png',
+        dedup_group: 'mg:ms:10313'
+      }
+    ])
+    expect(items.map((x) => x.i)).toEqual(['ms:10313'])
+  })
+
+  it('dedup_group 为空串时不影响原有去重', async () => {
+    const { normalizePendantRows } = await load()
+    const items = normalizePendantRows([
+      { ...ROW, id: 'hy:1', url: 'https://a.com/x/aaaa_1.png', dedup_group: '' },
+      { ...ROW, id: 'hy:2', url: 'https://a.com/x/bbbb_2.png', dedup_group: '' }
+    ])
+    expect(items).toHaveLength(2)
+  })
 })
 
 describe('loadPendantCatalog', () => {
@@ -189,7 +225,7 @@ describe('loadPendantCatalog', () => {
   })
 
   it('命中未过期缓存时不再请求云端', async () => {
-    store.set('mhy_decor_catalog_v2', JSON.stringify({
+    store.set('mhy_decor_catalog_v3', JSON.stringify({
       fetchedAt: Date.now(),
       items: [{ i: 'ms:1', s: 'miyoushe', g: '原神', n: 'cached', d: '', u: 'https://x/a.png', a: false }]
     }))
@@ -201,18 +237,18 @@ describe('loadPendantCatalog', () => {
   })
 
   it('缓存过期就请求云端并回写缓存', async () => {
-    store.set('mhy_decor_catalog_v2', JSON.stringify({ fetchedAt: 1, items: [] }))
+    store.set('mhy_decor_catalog_v3', JSON.stringify({ fetchedAt: 1, items: [] }))
     supabaseResult.data = [{ ...ROW, id: 'ms:2' }]
     const { loadPendantCatalog } = await load()
     const items = await loadPendantCatalog()
     expect(from).toHaveBeenCalledWith('mhy_decor_pendants')
     expect(items.map((x) => x.i)).toEqual(['ms:2'])
-    const saved = JSON.parse(store.get('mhy_decor_catalog_v2'))
+    const saved = JSON.parse(store.get('mhy_decor_catalog_v3'))
     expect(saved.items[0].i).toBe('ms:2')
   })
 
   it('云端失败时退回旧缓存', async () => {
-    store.set('mhy_decor_catalog_v2', JSON.stringify({
+    store.set('mhy_decor_catalog_v3', JSON.stringify({
       fetchedAt: 1,
       items: [{ i: 'ms:9', s: 'miyoushe', g: '原神', n: 'stale', d: '', u: 'https://x/a.png', a: false }]
     }))
@@ -230,7 +266,7 @@ describe('loadPendantCatalog', () => {
   })
 
   it('force=true 跳过缓存直接打云端', async () => {
-    store.set('mhy_decor_catalog_v2', JSON.stringify({ fetchedAt: Date.now(), items: [] }))
+    store.set('mhy_decor_catalog_v3', JSON.stringify({ fetchedAt: Date.now(), items: [] }))
     supabaseResult.data = [{ ...ROW, id: 'ms:3' }]
     const { loadPendantCatalog } = await load()
     const items = await loadPendantCatalog({ force: true })
