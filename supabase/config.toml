@@ -1,5 +1,5 @@
-[project]
-id = "zvqzicimowfqshgjsrri"
+# 本地 stack 标识 / 项目 ref。v1 的 [project] id 已被 CLI 忽略，改为顶层 project_id
+project_id = "zvqzicimowfqshgjsrri"
 
 [functions.delete-user]
 verify_jwt = false
@@ -12,13 +12,14 @@ verify_jwt = false
 # 在库内直接 DELETE，见 supabase-migration-notify-cleanup-cron.sql）
 [functions.notify-dispatch]
 verify_jwt = false
-schedule = "*/1 * * * *"
+# 调度统一在 pg_cron 注册（CLI 会忽略 functions.*.schedule）：
+# cron.job → jobname = 'notify-dispatch'，*/1 * * * *
 
 # 米游铺上新扫描：由 pg_cron 或网页端 schedule 两套调度触发
 #   ?catalog=shop   商店「即将上架」全天每 20 分钟 + 北京 12:00-12:05 / 18:00-18:05 每分钟补扫
 #   ?catalog=point  积分商城每小时
 #   ?catalog=gift   满赠复核 12/18（上新商品后补满赠，按 activity_id 去重）
-# （config.toml 每个函数只能写一个 schedule，多个调度用 pg_cron SQL 注册，见计划文档）
+# （调度不在本文件：CLI 不识别 functions.*.schedule，多个调度统一用 pg_cron 注册，见计划文档）
 [functions.scan-mihoyo]
 verify_jwt = false
 
@@ -26,7 +27,7 @@ verify_jwt = false
 # 缺货商品间隔 1→15 分钟爬坡，有货商品 60 分钟低频复查），有货时经 QQ 推送提醒
 [functions.scan-mihoyo-stock]
 verify_jwt = false
-schedule = "*/1 * * * *"
+# 调度统一在 pg_cron 注册：cron.job → jobname = 'mihoyo-stock'，* * * * *
 
 # 历史谷子 goods_id 批量回填：函数内部使用 service role 鉴权，默认 dry_run
 [functions.backfill-goods-id]
@@ -50,7 +51,7 @@ verify_jwt = false
 # 单次槽位失败（如 8.13 漏跑）后数小时内自动重试，避免客户端连看旧汇率。
 [functions.refresh-exchange-rates]
 verify_jwt = false
-schedule = "0 */6 * * *"
+# 调度统一在 pg_cron 注册：cron.job → jobname = 'refresh-exchange-rates'，0 */6 * * *
 
 # 地址 → 城市地理编码（高德 Web 服务）：必须携带登录 JWT（verify_jwt=true）
 # 需配置 Secret：AMAP_WEB_API_KEY
@@ -114,4 +115,6 @@ verify_jwt = false
 #   或 MIYOUSHE_COOKIE / HOYOLAB_COOKIE（短期，过期需人工换）
 [functions.sync-mhy-decor]
 verify_jwt = false
-schedule = "30 1 * * *"
+# 调度统一在 pg_cron 注册（本文件里的 schedule 会被 CLI 忽略）：
+#   cron.job → jobname = 'mhy-decor-sync-daily'，30 1 * * *（每日 UTC 01:30）
+#   见 supabase/migrations/20261206000000_mhy_decor_sync_cron.sql

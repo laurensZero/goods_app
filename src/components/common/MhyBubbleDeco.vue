@@ -36,7 +36,7 @@
     <button
       type="button"
       class="mhy-bubble-deco__edit"
-      :class="{ 'mhy-bubble-deco__edit--show': editHot, 'mhy-bubble-deco__edit--empty': !bubbleSrc }"
+      :class="{ 'mhy-bubble-deco__edit--show': editHot }"
       :aria-label="t('my.bubble.editEntry')"
       :title="t('my.bubble.editEntry')"
       @click.stop="openPicker"
@@ -267,19 +267,13 @@ function onSelect(item) {
   height: 14px;
 }
 
-/* 桌面 hover 显现；触屏端无 hover：没选装扮时露出低透明度铅笔钮做入口
-   （否则无处进入编辑），选了之后气泡本体即入口，钮保持隐形 */
+/* 桌面 hover（或点中美术区）才显现；触屏没有 hover，铅笔始终隐形，
+   入口靠气泡本体的贴角热区 */
 @media (hover: hover) and (pointer: fine) {
   .mhy-bubble-deco__edit:hover,
   .mhy-bubble-deco__edit:focus-visible,
   .mhy-bubble-deco__edit--show {
     opacity: 0.85;
-  }
-}
-
-@media (hover: none) {
-  .mhy-bubble-deco__edit--empty {
-    opacity: 0.42;
   }
 }
 
