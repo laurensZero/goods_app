@@ -56,18 +56,20 @@
               <p class="field-tip">{{ t('recharge.dialog.dataSourceTip') }}</p>
             </div>
 
-            <div class="preset-grid preset-grid--source">
+            <div class="preset-source-rail" role="radiogroup" :aria-label="t('recharge.dialog.dataSource')">
               <button
                 v-for="entry in presetGameCards"
                 :key="entry.key"
                 type="button"
-                :class="['preset-card', 'preset-card--source', { 'preset-card--active': form.presetGameKey === entry.key }]"
+                role="radio"
+                :aria-checked="form.presetGameKey === entry.key"
+                :aria-label="`${entry.displayName} · ${t('recharge.dialog.tiers', { count: entry.optionCount })}`"
+                :class="['preset-source', { 'preset-source--active': form.presetGameKey === entry.key }]"
                 @click="form.presetGameKey = entry.key"
               >
-                <div class="preset-card__body">
-                  <p class="preset-card__title">{{ entry.displayName }}</p>
-                  <p class="preset-card__meta">{{ entry.regionLabel }} · {{ t('recharge.dialog.tiers', { count: entry.optionCount }) }}</p>
-                </div>
+                <span class="preset-source__name">{{ entry.displayName }}</span>
+                <span v-if="entry.showRegion" class="preset-source__region">{{ entry.region }}</span>
+                <span class="preset-source__count" aria-hidden="true">{{ entry.optionCount }}</span>
               </button>
             </div>
           </div>
@@ -220,7 +222,9 @@ const GAME_LABEL_MAP = {
   hk4e_cn: '原神',
   hkrpg_cn: '崩坏：星穹铁道',
   bh3_cn: '崩坏3',
-  nap_cn: '绝区零'
+  nap_cn: '绝区零',
+  abc_cn: '崩坏：因缘精灵',
+  hyg_cn: '星布谷地'
 }
 
 const props = defineProps({
@@ -295,14 +299,19 @@ const selectedPresetGame = computed(() => (
   presetGameEntries.value.find((entry) => entry.key === form.presetGameKey) || null
 ))
 
-const presetGameCards = computed(() => (
-  presetGameEntries.value.map((entry) => ({
+const presetGameCards = computed(() => {
+  const nameCounts = new Map()
+  for (const entry of presetGameEntries.value) {
+    nameCounts.set(entry.displayName, (nameCounts.get(entry.displayName) || 0) + 1)
+  }
+
+  return presetGameEntries.value.map((entry) => ({
     ...entry,
-    image: String(entry.options.find((option) => option?.image)?.image || '').trim(),
-    regionLabel: entry.region || 'default',
+    // 同一款游戏存在多个区服时才补区服，避免数据源一多整排都堆着 cn_gf01 之类的代号
+    showRegion: (nameCounts.get(entry.displayName) || 0) > 1,
     optionCount: entry.options.length
   }))
-))
+})
 
 const presetOptionCards = computed(() => {
   const target = selectedPresetGame.value
@@ -668,8 +677,73 @@ onMounted(() => {
   gap: 10px;
 }
 
-.preset-grid--source {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.preset-source-rail {
+  display: flex;
+  gap: 8px;
+  margin: 0 -2px;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+
+.preset-source-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.preset-source {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--radius-pill);
+  background: var(--app-surface);
+  color: var(--app-text-secondary);
+  font-size: var(--font-body);
+  font-weight: 500;
+  white-space: nowrap;
+  scroll-snap-align: start;
+  transition:
+    transform var(--motion-fast) var(--motion-emphasis),
+    border-color var(--motion-fast) var(--motion-emphasis),
+    background var(--motion-fast) var(--motion-emphasis),
+    color var(--motion-fast) var(--motion-emphasis);
+}
+
+.preset-source:active {
+  transform: scale(var(--press-scale-button));
+}
+
+.preset-source--active {
+  border-color: var(--app-text);
+  background: var(--app-text);
+  color: var(--app-surface);
+  font-weight: 600;
+}
+
+.preset-source__region {
+  font-size: var(--font-small);
+  opacity: 0.72;
+}
+
+.preset-source__count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--app-surface-soft);
+  color: var(--app-text-tertiary);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.preset-source--active .preset-source__count {
+  background: color-mix(in srgb, var(--app-surface) 18%, transparent);
+  color: var(--app-surface);
 }
 
 .preset-grid--option {
@@ -701,11 +775,6 @@ onMounted(() => {
   border-color: color-mix(in srgb, var(--app-text) 24%, transparent);
   background: color-mix(in srgb, var(--app-surface) 90%, var(--app-text) 10%);
   box-shadow: 0 14px 28px rgba(20, 20, 22, 0.08);
-}
-
-.preset-card--source {
-  min-height: 78px;
-  align-content: center;
 }
 
 .preset-card__media {

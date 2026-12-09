@@ -18,8 +18,8 @@ const CACHE_KEY = 'goods_recharge_options_cache'
 // 两次自动同步的最小间隔：短到 Dashboard 改行后重开对话框就能拿到，
 // 又能挡住连续打开/页面挂载造成的重复请求（增量查询在无变更时只会返回空数组）。
 const MIN_REFRESH_INTERVAL_MS = 60 * 1000
-// 固定游戏展示顺序（原神 → 星穹铁道 → 崩坏3 → 绝区零），未列出的按 id 排序
-const GAME_ORDER = ['hk4e_cn', 'hkrpg_cn', 'bh3_cn', 'nap_cn']
+// 固定游戏展示顺序（原神 → 星穹铁道 → 崩坏3 → 绝区零 → 因缘精灵 → 星布谷地），未列出的按 id 排序
+const GAME_ORDER = ['hk4e_cn', 'hkrpg_cn', 'bh3_cn', 'nap_cn', 'abc_cn', 'hyg_cn']
 const log = createLogger('recharge-catalog')
 
 function emptyCache() {
