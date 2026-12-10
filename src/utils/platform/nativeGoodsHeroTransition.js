@@ -1,4 +1,4 @@
-import { hasRecentlyDecodedImage, markImageDecoded, peekCachedImage, preloadImages, refreshCachedImage, setImagePreloadPaused } from '@/utils/image/cache'
+import { markImageDecoded, peekCachedImage, preloadImages, refreshCachedImage, setImagePreloadPaused } from '@/utils/image/cache'
 
 const FORWARD_DURATION_MS = 390
 const BACK_DURATION_MS = 350
@@ -13,6 +13,8 @@ const HERO_BACK_EASING_FAR = 'cubic-bezier(0.2, 0.9, 0.25, 1)'
 // 避免"缩放位图覆盖层 → 1:1 真实光栅"的同帧硬切。滚动锁释放与预加载恢复
 // 也沿用该窗口，把重绘/解码竞争挪出落地帧。
 const HERO_BACK_REVEAL_FADE_MS = 80
+// 起飞前最多等覆盖层位图解码这么久；超时则放弃 hero 走普通转场，避免空壳飞行。
+const HERO_MEDIA_READY_TIMEOUT_MS = 280
 const HERO_FORWARD_OVERLAY_Z_INDEX = 48
 const HERO_BACK_OVERLAY_Z_INDEX = 58
 
@@ -500,10 +502,9 @@ function createHeroNode(snapshot, zIndex = HERO_FORWARD_OVERLAY_Z_INDEX, shadowV
     img.style.transformOrigin = 'center center'
     img.dataset.heroMedia = 'image'
 
-    // Don't start hidden — on Android the image may be cached but
-    // img.complete won't be true on a freshly created element.  A
-    // brief partially-decoded frame is less noticeable than the
-    // clip's background showing through.
+    // 不要默认隐藏：动画开始前 animateHero 会等这个 <img> 解码完成，
+    // 正常路径下第一帧就有像素。隐藏只用于位图确实加载失败、等待 error
+    // 处理器换新 object URL 的窗口。
     const hideImage = () => {
       img.style.opacity = '0'
       img.style.visibility = 'hidden'
@@ -588,47 +589,59 @@ function resolveCompensatedRadius(radius, scaleX = 1, scaleY = 1) {
   return `${horizontalRadius}px / ${verticalRadius}px`
 }
 
-// Returns 'ok' | 'error' | 'timeout'. The distinction matters: 'error' means
-// the src is genuinely dead (safe to rehydrate), while 'timeout' means the
-// blob is alive and merely slow to load/decode — revoking it then would break
-// the <img> elements currently displaying it.
-async function waitForImageDecode(src, timeoutMs = 400) {
-  if (!src || typeof window === 'undefined') return 'error'
-  try {
-    const img = new Image()
-    img.decoding = 'async'
-    img.src = src
-
-    if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
-      if (typeof img.decode === 'function') {
-        await img.decode().catch(() => {})
-      }
-      return 'ok'
-    }
-
-    return await new Promise((resolve) => {
+// 覆盖层位图是否已解码到可直接出帧。必须直接盯覆盖层自己的 <img>：另建一个
+// Image 探针即使解码成功，也不保证覆盖层元素在开动画那一帧就有像素，首播时
+// 就表现为「空壳先飞、图片后面追」。
+// 这里用 img.decode() 而不是 load：load 只代表字节到齐，大图首播仍可能晚几帧
+// 才解码完。decode() 在加载失败时 reject——覆盖层的 error 处理器会换一个新的
+// object URL，所以失败后继续重试，直到成功或超出预算。
+function waitForHeroMediaReady(img, timeoutMs) {
+  if (!img) return Promise.resolve(true)
+  const budget = Math.max(50, Number(timeoutMs) || 0)
+  if (typeof img.decode !== 'function') {
+    if (isImageElementLoaded(img)) return Promise.resolve(true)
+    return new Promise((resolve) => {
       let settled = false
-      const onDone = (status) => {
+      const done = (ok) => {
         if (settled) return
         settled = true
         clearTimeout(timer)
-        resolve(status)
+        resolve(ok)
       }
-      const onLoad = () => {
-        if (typeof img.decode === 'function') {
-          img.decode().then(() => onDone('ok')).catch(() => onDone('ok'))
-        } else {
-          onDone('ok')
-        }
-      }
-      const onError = () => onDone('error')
-      const timer = setTimeout(() => onDone('timeout'), Math.max(50, timeoutMs))
-      img.addEventListener('load', onLoad, { once: true })
-      img.addEventListener('error', onError, { once: true })
+      const timer = setTimeout(() => done(false), budget)
+      img.addEventListener('load', () => done(true), { once: true })
+      img.addEventListener('error', () => done(false), { once: true })
     })
-  } catch (e) {
-    return 'error'
   }
+
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (ok) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(ok)
+    }
+    const retry = () => {
+      if (settled) return
+      setTimeout(() => {
+        if (!settled) attempt()
+      }, 16)
+    }
+    const attempt = () => {
+      if (settled) return
+      let decodePromise
+      try {
+        decodePromise = img.decode()
+      } catch (e) {
+        retry()
+        return
+      }
+      decodePromise.then(() => finish(true)).catch(retry)
+    }
+    const timer = setTimeout(() => finish(false), budget)
+    attempt()
+  })
 }
 
 async function animateHero(snapshot, targetRect, targetRadius, options = {}) {
@@ -684,22 +697,10 @@ async function animateHero(snapshot, targetRect, targetRadius, options = {}) {
   setImagePreloadPaused(true)
 
   if (snapshot.imageSrc) {
-    if (hasRecentlyDecodedImage(snapshot.imageSrc)) {
-      sourceImageReady = true
-    } else {
-      const decodeStatus = await waitForImageDecode(snapshot.imageSrc, 420)
-      if (decodeStatus === 'ok') {
-        markImageDecoded(snapshot.imageSrc)
-        sourceImageReady = true
-      }
-      // 'timeout': the blob is alive and merely slow to load/decode — keep the
-      // target visible and start the animation; the overlay <img> keeps
-      // loading on its own and paints mid-flight. Never refreshCachedImage
-      // here: it would revoke the very blob the list card / detail cover are
-      // displaying, leave a dead src in the DOM, and every later hero for
-      // that card would fly as an empty block. 'error': the src is really
-      // dead — the overlay <img>'s own error handler swaps in a fresh
-      // object URL mid-flight.
+    const heroImgEl = node.querySelector('[data-hero-media="image"]')
+    sourceImageReady = await waitForHeroMediaReady(heroImgEl, HERO_MEDIA_READY_TIMEOUT_MS)
+    if (sourceImageReady) {
+      markImageDecoded(heroImgEl?.currentSrc || heroImgEl?.src || snapshot.imageSrc)
     }
   }
 
@@ -760,10 +761,21 @@ async function animateHero(snapshot, targetRect, targetRadius, options = {}) {
     }
   }
 
+  // 位图在预算内没能解码时放弃这次 hero：空壳先飞、图片后追比直接走普通
+  // 页面转场更伤观感。此时覆盖层还没挂到 DOM，目标元素也未隐藏，finalize
+  // 只做锁与预加载状态的收尾。仍要触发 onReady，让调用方按「已开始」收尾
+  // （恢复遮罩/滚动位置），否则它们会一直等一个不会到来的动画。
+  if (!sourceImageReady) {
+    try {
+      options.onReady?.()
+    } catch (e) {}
+    finalize()
+    return Promise.resolve()
+  }
+
   // Append overlay at the snapshot position and start animation immediately.
   // The source image was just visible on screen so in the common case the
-  // decode wait above resolves instantly.  A brief partially-decoded frame is
-  // far less noticeable than a 350ms stall before the animation starts.
+  // media wait above resolves within a frame or two.
   node.style.left = `${snapshot.left}px`
   node.style.top = `${snapshot.top}px`
   node.style.width = `${snapshot.width}px`
