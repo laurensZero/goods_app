@@ -377,6 +377,10 @@ async function playEventHeroForwardWhenReady() {
 }
 
 const eventId = computed(() => props.id || route.params.id)
+// 待播放的进入 hero 在 setup 阶段就把目标封面整块藏起来（visibility:hidden 保留
+// 占位空间）。否则详情页首帧会先画出 .cover-card 的深色渐变底，大屏上就是目标
+// 位置闪一下黑色占位，随后 hero 才起飞。等 hero 结束/放弃后再由下面的流程放开。
+const heroCoverHidden = ref(hasPendingEventHeroForward(eventId.value))
 const event = computed(() => eventsStore.getById(eventId.value))
 const eventDescriptionHtml = ref('')
 const descriptionBodyRef = ref(null)
@@ -392,7 +396,7 @@ const eventTrackKey = computed(() => `${EVENT_DETAIL_TRACK_KEY_PREFIX}:${String(
 const typeLabel = computed(() => resolveEventTypeLabel(event.value?.type, t))
 const typeChipClass = computed(() => getEventTypeChipClass(event.value?.type))
 const coverFallback = computed(() => event.value?.name?.trim()?.charAt(0) || t('goods.heroFallbackEvent'))
-const coverCardStyle = computed(() => ({}))
+const coverCardStyle = computed(() => (heroCoverHidden.value ? { visibility: 'hidden' } : {}))
 const dateDisplay = computed(() => {
   const formatted = formatEventDateDisplay(event.value, { daysUnit: t('events.dateSheet.daysUnit') })
   return formatted || t('common.unfilled')
@@ -740,6 +744,7 @@ onMounted(async () => {
   const hasPendingBackAnimation = hasPendingGoodsHeroBack(route.fullPath)
   
   if (hasPendingBackAnimation) {
+    heroCoverHidden.value = false
     coverMediaVisible.value = true
     await nextTick()
     tryPlayLinkedGoodsBackHero()
@@ -750,6 +755,7 @@ onMounted(async () => {
     coverMediaVisible.value = false
     await playEventHeroForwardWhenReady()
     coverMediaVisible.value = true
+    heroCoverHidden.value = false
     revealGalleryWhenPhotosReady(140)
   }
 })
@@ -768,6 +774,7 @@ onBeforeUnmount(() => {
 onActivated(async () => {
   lockDetailEntryScrollLock()
   galleryReady.value = false
+  heroCoverHidden.value = hasPendingEventHeroForward(eventId.value)
   await restoreViewState()
   await refreshUploaderProfiles()
   preloadLinkedGoodsImages()
@@ -786,6 +793,7 @@ onActivated(async () => {
   }
 
   coverMediaVisible.value = true
+  heroCoverHidden.value = false
 })
 
 onBeforeRouteLeave((to) => {
@@ -801,6 +809,7 @@ onBeforeRouteLeave((to) => {
 watch(eventId, async () => {
   lockDetailEntryScrollLock()
   closePhotoPreview()
+  heroCoverHidden.value = hasPendingEventHeroForward(eventId.value)
   coverMediaVisible.value = false
   galleryReady.value = false
   await restoreViewState()
@@ -808,6 +817,7 @@ watch(eventId, async () => {
   preloadEventPhotos()
   await playEventHeroForwardWhenReady()
   coverMediaVisible.value = true
+  heroCoverHidden.value = false
   revealGalleryWhenPhotosReady(140)
 })
 

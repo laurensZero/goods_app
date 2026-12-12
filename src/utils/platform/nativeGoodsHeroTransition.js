@@ -444,6 +444,75 @@ function resolveHeroEasing(direction, snapshot, targetRect) {
   return intensity > 0.42 ? HERO_FORWARD_EASING_FAR : HERO_FORWARD_EASING_NEAR
 }
 
+// 覆盖层用的 <img>。prepare 阶段就会创建同一个元素（见 prepareHeroMedia），
+// 让它在路由跳转/详情页挂载的这段时间里先把位图下载+解码好；play 时直接复用，
+// 避免目标位置已经画出来了、hero 还要空等解码才开始飞。
+function createHeroImage(snapshot) {
+  const img = document.createElement('img')
+  img.src = snapshot.imageSrc
+  img.alt = ''
+  img.decoding = 'async'
+  img.style.width = '100%'
+  img.style.height = '100%'
+  img.style.objectFit = 'cover'
+  img.style.display = 'block'
+  img.style.backfaceVisibility = 'hidden'
+  img.style.transform = 'translateZ(0)'
+  img.style.transformOrigin = 'center center'
+  img.dataset.heroMedia = 'image'
+
+  // 不要默认隐藏：动画开始前 animateHero 会等这个 <img> 解码完成，
+  // 正常路径下第一帧就有像素。隐藏只用于位图确实加载失败、等待 error
+  // 处理器换新 object URL 的窗口。
+  const hideImage = () => {
+    img.style.opacity = '0'
+    img.style.visibility = 'hidden'
+  }
+  const showImage = () => {
+    img.style.opacity = ''
+    img.style.visibility = ''
+    markImageDecoded(img.currentSrc || img.src || snapshot.imageSrc)
+  }
+
+  img.addEventListener('load', showImage)
+
+  img.addEventListener('error', () => {
+    hideImage()
+    // The overlay src is genuinely dead — typically a revoked `blob:` URL
+    // that the source card still displays because its own <img> finished
+    // loading before the revocation. Rehydrate a fresh object URL from the
+    // original cover URL and swap it in so the bitmap appears mid-flight
+    // instead of the block flying empty for the whole animation.
+    const originalSrc = snapshot.imageOriginalSrc
+    if (!originalSrc || img.dataset.heroRecovered) return
+    img.dataset.heroRecovered = 'true'
+    const peeked = peekCachedImage(originalSrc)
+    const nextSrcPromise = peeked && peeked !== snapshot.imageSrc
+      ? Promise.resolve(peeked)
+      : refreshCachedImage(originalSrc)
+    nextSrcPromise.then((freshSrc) => {
+      if (!freshSrc || freshSrc === snapshot.imageSrc) return
+      snapshot.imageSrc = freshSrc
+      img.src = freshSrc
+    }).catch(() => {})
+  })
+
+  return img
+}
+
+// prepare 阶段提前开始加载/解码覆盖层位图；元素挂在快照上，play 时复用。
+function prepareHeroMedia(snapshot) {
+  if (!snapshot?.imageSrc || typeof document === 'undefined') return
+  try {
+    const img = createHeroImage(snapshot)
+    snapshot.heroImageEl = img
+    if (typeof img.decode === 'function') {
+      // 失败交给 error 处理器/播放阶段兜底，这里只负责预热。
+      img.decode().catch(() => {})
+    }
+  } catch (e) {}
+}
+
 function createHeroNode(snapshot, zIndex = HERO_FORWARD_OVERLAY_Z_INDEX, shadowValue = 'none') {
   const node = document.createElement('div')
   node.setAttribute('aria-hidden', 'true')
@@ -489,55 +558,8 @@ function createHeroNode(snapshot, zIndex = HERO_FORWARD_OVERLAY_Z_INDEX, shadowV
   node.appendChild(clip)
 
   if (snapshot.imageSrc) {
-    const img = document.createElement('img')
-    img.src = snapshot.imageSrc
-    img.alt = ''
-    img.decoding = 'async'
-    img.style.width = '100%'
-    img.style.height = '100%'
-    img.style.objectFit = 'cover'
-    img.style.display = 'block'
-    img.style.backfaceVisibility = 'hidden'
-    img.style.transform = 'translateZ(0)'
-    img.style.transformOrigin = 'center center'
-    img.dataset.heroMedia = 'image'
-
-    // 不要默认隐藏：动画开始前 animateHero 会等这个 <img> 解码完成，
-    // 正常路径下第一帧就有像素。隐藏只用于位图确实加载失败、等待 error
-    // 处理器换新 object URL 的窗口。
-    const hideImage = () => {
-      img.style.opacity = '0'
-      img.style.visibility = 'hidden'
-    }
-    const showImage = () => {
-      img.style.opacity = ''
-      img.style.visibility = ''
-      markImageDecoded(img.currentSrc || img.src || snapshot.imageSrc)
-    }
-
-    img.addEventListener('load', showImage)
-
-    img.addEventListener('error', () => {
-      hideImage()
-      // The overlay src is genuinely dead — typically a revoked `blob:` URL
-      // that the source card still displays because its own <img> finished
-      // loading before the revocation. Rehydrate a fresh object URL from the
-      // original cover URL and swap it in so the bitmap appears mid-flight
-      // instead of the block flying empty for the whole animation.
-      const originalSrc = snapshot.imageOriginalSrc
-      if (!originalSrc || img.dataset.heroRecovered) return
-      img.dataset.heroRecovered = 'true'
-      const peeked = peekCachedImage(originalSrc)
-      const nextSrcPromise = peeked && peeked !== snapshot.imageSrc
-        ? Promise.resolve(peeked)
-        : refreshCachedImage(originalSrc)
-      nextSrcPromise.then((freshSrc) => {
-        if (!freshSrc || freshSrc === snapshot.imageSrc) return
-        snapshot.imageSrc = freshSrc
-        img.src = freshSrc
-      }).catch(() => {})
-    })
-
+    const img = snapshot.heroImageEl || createHeroImage(snapshot)
+    snapshot.heroImageEl = img
     clip.appendChild(img)
   } else {
     const text = document.createElement('span')
@@ -1051,6 +1073,7 @@ export function prepareGoodsHeroForward({ goodsId, sourceEl }) {
 
   if (pendingForwardHero.imageSrc) {
     preloadImages([pendingForwardHero.imageSrc])
+    prepareHeroMedia(pendingForwardHero)
   }
 }
 
@@ -1135,6 +1158,7 @@ export function prepareGoodsHeroBack({ goodsId, sourceEl, targetPath = '' }) {
 
   if (pendingBackHero.imageSrc) {
     preloadImages([pendingBackHero.imageSrc])
+    prepareHeroMedia(pendingBackHero)
   }
 }
 
@@ -1221,6 +1245,7 @@ export function prepareEventHeroForward({ eventId, sourceEl }) {
 
   if (pendingForwardEventHero.imageSrc) {
     preloadImages([pendingForwardEventHero.imageSrc])
+    prepareHeroMedia(pendingForwardEventHero)
   }
 }
 
@@ -1304,6 +1329,7 @@ export function prepareEventHeroBack({ eventId, sourceEl, targetPath = '' }) {
 
   if (pendingBackEventHero.imageSrc) {
     preloadImages([pendingBackEventHero.imageSrc])
+    prepareHeroMedia(pendingBackEventHero)
   }
 }
 
