@@ -247,10 +247,9 @@
             <input
               v-model="form.price"
               class="field-input"
-              type="number"
-              min="0"
-              step="0.01"
+              type="text"
               inputmode="decimal"
+              autocomplete="off"
               :placeholder="t('goods.batch.leaveEmptyNoChange')"
               :aria-invalid="Boolean(priceError)"
               @keydown="preventNegativeInput"
@@ -264,10 +263,9 @@
             <input
               v-model="form.shippingFee"
               class="field-input"
-              type="number"
-              min="0"
-              step="0.01"
+              type="text"
               inputmode="decimal"
+              autocomplete="off"
               :placeholder="t('goods.batch.leaveEmptyNoChange')"
               @keydown="preventNegativeInput"
               @input="sanitizeShippingFeeInput"
@@ -385,24 +383,46 @@ function preventNegativeInput(event) {
   }
 }
 
-function sanitizePriceInput(event) {
-  const rawValue = String(event?.target?.value ?? form.price ?? '')
-  if (!rawValue) {
-    form.price = ''
-    return
+function normalizePriceText(value) {
+  let raw = String(value ?? '').trim()
+  // 全角数字/点 → 半角，便于手机输入
+  raw = raw
+    .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/[．。・]/g, '.')
+    .replace(/[^\d.]/g, '')
+  const parts = raw.split('.')
+  if (parts.length > 2) {
+    raw = `${parts[0]}.${parts.slice(1).join('')}`
   }
+  const [intPart = '', decPart] = raw.split('.')
+  if (decPart !== undefined) {
+    raw = `${intPart}.${decPart.slice(0, 2)}`
+  }
+  return raw
+}
 
-  form.price = rawValue.replace(/-/g, '')
+function toPriceNumber(value) {
+  const raw = normalizePriceText(value)
+  if (!raw || raw === '.') return null
+  const num = Number(raw)
+  return Number.isFinite(num) ? num : null
+}
+
+function sanitizePriceInput(event) {
+  const next = normalizePriceText(event?.target?.value ?? form.price)
+  form.price = next
+  // 同步写回 DOM，避免 v-model 与手工清洗打架导致小数点被吞
+  if (event?.target && event.target.value !== next) {
+    event.target.value = next
+  }
 }
 
 function sanitizeShippingFeeInput(event) {
-  const rawValue = String(event?.target?.value ?? form.shippingFee ?? '')
-  if (!rawValue) {
-    form.shippingFee = ''
-    return
+  const next = normalizePriceText(event?.target?.value ?? form.shippingFee)
+  form.shippingFee = next
+  if (event?.target && event.target.value !== next) {
+    event.target.value = next
   }
-
-  form.shippingFee = rawValue.replace(/-/g, '')
 }
 
 function preventQuantityKeys(event) {
@@ -654,13 +674,15 @@ async function apply() {
   if (form.category) payload.category = form.category
   if (form.ip) payload.ip = form.ip
   if (hasInputValue(form.quantity)) payload.quantity = Math.floor(Number(form.quantity))
-  if (hasInputValue(form.price)) payload.price = `${Math.round(Number(form.price) * 100) / 100}`
+  const priceNumber = toPriceNumber(form.price)
+  if (priceNumber !== null) payload.price = `${Math.round(priceNumber * 100) / 100}`
   if (form.acquiredAt) payload.acquiredAt = form.acquiredAt
   if (form.storageLocation) payload.storageLocation = form.storageLocation
   if (form.characters.length > 0) payload.characters = [...form.characters]
   if (form.tags.length > 0) payload.tags = [...form.tags]
   if (form.collectStatus) payload.collectStatus = form.collectStatus
-  if (hasInputValue(form.shippingFee)) payload.shippingFee = `${Math.round(Number(form.shippingFee) * 100) / 100}`
+  const shippingFeeNumber = toPriceNumber(form.shippingFee)
+  if (shippingFeeNumber !== null) payload.shippingFee = `${Math.round(shippingFeeNumber * 100) / 100}`
   if (Object.keys(payload).length === 0) return
 
   emit('apply', payload)
