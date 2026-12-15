@@ -187,7 +187,7 @@ describe('normalizeSessions', () => {
     ])
   })
 
-  it('同日期多场次合并、无效日期丢弃、零价票种过滤', async () => {
+  it('同日期多场次保持独立、无效日期丢弃、零价票种过滤', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
       platform: 'bilibili',
       id: '1',
@@ -202,8 +202,30 @@ describe('normalizeSessions', () => {
     }), { status: 200 })))
 
     const result = await parseEventCoverFromShareText('https://show.bilibili.com/platform/detail.html?id=1')
-    expect(result.sessions).toHaveLength(1)
-    expect(result.sessions[0].name).toBe('下午场')
-    expect(result.sessions[0].tickets).toEqual([{ name: 'A', price: '100.00' }, { name: 'C', price: '150.00' }])
+    expect(result.sessions).toHaveLength(2)
+    expect(result.sessions[0]).toMatchObject({ date: '2026-11-27', name: '下午场' })
+    expect(result.sessions[0].tickets).toEqual([{ name: 'A', price: '100.00' }])
+    expect(result.sessions[1]).toMatchObject({ date: '2026-11-27', name: '晚场' })
+    expect(result.sessions[1].tickets).toEqual([{ name: 'C', price: '150.00' }])
+  })
+
+  it('同日期带时间的多场次按时间升序、各自保留票档', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      platform: 'bilibili',
+      id: '1008061',
+      title: 'x',
+      location: '',
+      coverUrl: 'https://i0.hdslb.com/c.jpg',
+      sessions: [
+        { date: '2027-01-01', name: '2027/1/1 周五 19:30', tickets: [{ name: 'A座', price: 480 }] },
+        { date: '2027-01-01', name: '2027/1/1 周五 12:00', tickets: [{ name: 'B座', price: 580 }] }
+      ]
+    }), { status: 200 })))
+
+    const result = await parseEventCoverFromShareText('https://show.bilibili.com/platform/detail.html?id=1008061')
+    expect(result.sessions).toHaveLength(2)
+    expect(result.sessions.map((s) => s.name)).toEqual(['2027/1/1 周五 12:00', '2027/1/1 周五 19:30'])
+    expect(result.sessions[0].tickets).toEqual([{ name: 'B座', price: '580.00' }])
+    expect(result.sessions[1].tickets).toEqual([{ name: 'A座', price: '480.00' }])
   })
 })

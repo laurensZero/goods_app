@@ -131,17 +131,29 @@ function extractBilibiliSessions(data) {
   return sessions
 }
 
+/** 从场次名里提取 HH:mm，用于同一天多场次的排序（没有则返回空串） */
+function extractSessionTime(name) {
+  const match = String(name || '').match(/(?:^|\s)(\d{1,2})[:：](\d{2})(?:\s|$)/)
+  if (!match) return ''
+  const hour = Number(match[1])
+  const minute = Number(match[2])
+  if (hour > 23 || minute > 59) return ''
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+}
+
 /**
- * 场次归一化：无效日期丢弃、同日合并（票种并列）、按日期升序、封顶 31、
- * 价格格式化为两位小数字符串。
+ * 场次归一化：无效日期丢弃、同一天的多场次保持独立（不合并票档）、
+ * 按日期（同日按时间/原始顺序）升序、封顶 31、价格格式化为两位小数字符串。
  * @param {Array} sessions
  * @returns {Array<{date: string, name: string, tickets: Array<{name: string, price: string}>}>}
  */
 export function normalizeSessions(sessions) {
-  const byDate = new Map()
-  for (const session of Array.isArray(sessions) ? sessions : []) {
+  const normalized = []
+  const list = Array.isArray(sessions) ? sessions : []
+  list.forEach((session, index) => {
     const date = normalizeSessionDate(session?.date)
-    if (!date) continue
+    if (!date) return
+    const name = String(session?.name || '').trim()
     const tickets = (Array.isArray(session?.tickets) ? session.tickets : [])
       .map((ticket) => ({
         name: String(ticket?.name || '').trim(),
@@ -149,17 +161,22 @@ export function normalizeSessions(sessions) {
       }))
       .filter((ticket) => ticket.price > 0)
       .map((ticket) => ({ name: ticket.name, price: ticket.price.toFixed(2) }))
-    const merged = byDate.get(date)
-    if (merged) {
-      if (!merged.name && session?.name) merged.name = String(session.name).trim()
-      merged.tickets.push(...tickets)
-    } else {
-      byDate.set(date, { date, name: String(session?.name || '').trim(), tickets })
-    }
-  }
-  return Array.from(byDate.values())
-    .sort((a, b) => a.date.localeCompare(b.date))
+    normalized.push({
+      date,
+      name,
+      tickets,
+      time: extractSessionTime(name),
+      index,
+    })
+  })
+  return normalized
+    .sort((a, b) => {
+      if (a.date !== b.date) return a.date.localeCompare(b.date)
+      if (a.time && b.time && a.time !== b.time) return a.time.localeCompare(b.time)
+      return a.index - b.index
+    })
     .slice(0, EVENT_SESSIONS_MAX)
+    .map(({ date, name, tickets }) => ({ date, name, tickets }))
 }
 
 /**

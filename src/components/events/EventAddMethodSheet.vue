@@ -88,11 +88,11 @@
         </button>
       </div>
 
-      <!-- 场次/票种选择（仅会员购等返回场次时展示）：选中票档即代表导入该日期 -->
+      <!-- 场次/票种选择（仅会员购等返回场次时展示）：选中票档即代表导入该日期；同一天多场次为独立行 -->
       <template v-if="sessionRows.length > 0">
         <p class="session-title">{{ t('events.import.sessionTitle') }}</p>
         <div class="session-list">
-          <div v-for="row in sessionRows" :key="row.date" class="session-row" :class="{ 'session-row--checked': isRowSelected(row) }">
+          <div v-for="row in sessionRows" :key="row.key" class="session-row" :class="{ 'session-row--checked': isRowSelected(row) }">
             <span class="session-row__main">
               <span class="session-row__date">{{ row.date }}</span>
               <span v-if="row.name" class="session-row__name">{{ row.name }}</span>
@@ -152,7 +152,7 @@ const view = ref('options')
 const linkInput = ref('')
 const parsing = ref(false)
 const filling = ref(false)
-/** @type {import('vue').Ref<Array<{ date: string, name: string, tickets: Array<{name: string, price: string}>, ticketIndex: number }>>} */
+/** @type {import('vue').Ref<Array<{ key: string, date: string, name: string, tickets: Array<{name: string, price: string}>, ticketIndex: number }>>} */
 const sessionRows = ref([])
 const parsed = ref(null)
 
@@ -185,7 +185,16 @@ function onManual() {
 }
 
 function toggleTicket(row, ticketIndex) {
-  row.ticketIndex = row.ticketIndex === ticketIndex ? -1 : ticketIndex
+  const nextIndex = row.ticketIndex === ticketIndex ? -1 : ticketIndex
+  // 表单按日期存票档：同一天多场次只保留当前选中场次的票档
+  if (nextIndex >= 0) {
+    for (const other of sessionRows.value) {
+      if (other !== row && other.date === row.date && other.ticketIndex >= 0) {
+        other.ticketIndex = -1
+      }
+    }
+  }
+  row.ticketIndex = nextIndex
 }
 
 /** 该日期是否会导入：选了票档，或该场次本身没有票档数据（只填日期） */
@@ -212,7 +221,8 @@ async function handleParse() {
       return
     }
     parsed.value = result
-    sessionRows.value = sessions.map((session) => ({
+    sessionRows.value = sessions.map((session, index) => ({
+      key: `${session.date}#${index}`,
       date: session.date,
       name: session.name,
       tickets: session.tickets,

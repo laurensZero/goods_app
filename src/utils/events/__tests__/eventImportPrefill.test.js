@@ -69,6 +69,17 @@ describe('collectSessionSelection', () => {
     expect(dates).toEqual(['2026-11-30'])
     expect(dayTickets).toEqual({})
   })
+
+  it('同一天多场次只保留一个日期，票档取第一场已选场次', () => {
+    const { dates, dayTickets } = collectSessionSelection([
+      { date: '2027-01-01', name: '12:00', tickets: [{ name: '午场票', price: '480.00' }], ticketIndex: 0 },
+      { date: '2027-01-01', name: '19:30', tickets: [{ name: '晚场票', price: '580.00' }], ticketIndex: 0 }
+    ])
+    expect(dates).toEqual(['2027-01-01'])
+    expect(dayTickets).toEqual({
+      '2027-01-01': { price: '480.00', ticketType: '午场票' }
+    })
+  })
 })
 
 describe('buildImportFormPatch', () => {

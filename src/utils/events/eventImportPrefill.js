@@ -73,21 +73,27 @@ function normalizePrice(raw) {
 export function collectSessionSelection(rows) {
   const dates = []
   const dayTickets = {}
+  const seenDates = new Set()
   for (const row of Array.isArray(rows) ? rows : []) {
     const date = normalizeDate(row?.date)
     if (!date) continue
     const tickets = Array.isArray(row?.tickets) ? row.tickets : []
-    if (tickets.length === 0) {
-      dates.push(date)
-      continue
+    let ticket = null
+    if (tickets.length > 0) {
+      const index = Number(row?.ticketIndex)
+      if (!Number.isInteger(index) || index < 0 || index >= tickets.length) continue
+      ticket = tickets[index] || {}
     }
-    const index = Number(row?.ticketIndex)
-    if (!Number.isInteger(index) || index < 0 || index >= tickets.length) continue
-    const ticket = tickets[index] || {}
-    dates.push(date)
-    dayTickets[date] = {
-      price: String(ticket.price ?? ''),
-      ticketType: String(ticket.name || '').trim()
+    if (!seenDates.has(date)) {
+      seenDates.add(date)
+      dates.push(date)
+    }
+    // 同一天多场次同时选中时只取第一场已选票档（表单每个日期仅一个票档）
+    if (ticket && !dayTickets[date]) {
+      dayTickets[date] = {
+        price: String(ticket.price ?? ''),
+        ticketType: String(ticket.name || '').trim()
+      }
     }
   }
   return { dates, dayTickets }
