@@ -85,7 +85,8 @@ export function createReader({ getDb, trackSyncStep, userIdRef, deviceIdRef }) {
       imageCloudId: m.imageBucket || m.imageCloudId || '',
       budgetMonthly: Number(m.budgetMonthly) || 0,
       budgetYearly: Number(m.budgetYearly) || 0,
-      maintenanceMode: m.maintenanceMode || null
+      maintenanceMode: m.maintenanceMode || null,
+      annualReportConfig: m.annualReportConfig || null
     }
   }
 
@@ -352,7 +353,8 @@ export function createReader({ getDb, trackSyncStep, userIdRef, deviceIdRef }) {
         imageCloudId: m.imageBucket || m.imageCloudId || '',
         budgetMonthly: Number(m.budgetMonthly) || 0,
         budgetYearly: Number(m.budgetYearly) || 0,
-        maintenanceMode: m.maintenanceMode || null
+        maintenanceMode: m.maintenanceMode || null,
+        annualReportConfig: m.annualReportConfig || null
       }
     })() : null
 

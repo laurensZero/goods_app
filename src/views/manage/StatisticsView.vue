@@ -17,6 +17,18 @@
         </div>
       </section>
 
+      <!-- 年度总结入口（云端配置显式启用且读到配置后才显示） -->
+      <section v-if="annualReportEnabled" class="annual-entry-section">
+        <button class="annual-entry-card" type="button" @click="runManageForwardNavigation(() => router.push('/manage/annual-report'))">
+          <div class="annual-entry-copy">
+            <p class="annual-entry-label">{{ t('annual.entryLabel') }}</p>
+            <strong class="annual-entry-title">{{ t('annual.entryTitle', { year: annualEntryYear }) }}</strong>
+            <span class="annual-entry-desc">{{ t('annual.entryDesc') }}</span>
+          </div>
+          <span class="annual-entry-arrow" aria-hidden="true">→</span>
+        </button>
+      </section>
+
       <!-- Overview Cards (dimension-aware) -->
       <section class="overview-section">
         <div class="overview-grid">
@@ -219,6 +231,8 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { readPersisted, writePersisted } from '@/utils/platform/storage'
 import { useGoodsStore } from '@/stores/goods'
+import { useSyncStore } from '@/stores/sync'
+import { isAnnualReportEnabled, getAnnualReportAllowedYears } from '@/services/annualReportConfigService'
 import { buildSaleSummary } from '@/utils/goods/saleStats'
 import { usePresetsStore } from '@/stores/presets'
 import {
@@ -255,7 +269,13 @@ const COLLECTION_TAB_EVENT = 'goods-app:collection-tab-change'
 const { t } = useI18n()
 const router = useRouter()
 const store = useGoodsStore()
+const syncStore = useSyncStore()
 const presets = usePresetsStore()
+const annualReportEnabled = computed(() => isAnnualReportEnabled(syncStore.annualReportConfig))
+const annualEntryYear = computed(() => {
+  const years = getAnnualReportAllowedYears(syncStore.annualReportConfig, new Date())
+  return years[0] || new Date().getFullYear()
+})
 const { monthlyBudget, yearlyBudget, monthlyAverageSpend, yearlyAverageSpend, spendRangeMonths, hasSpendingHistory, loadBudgetSettings } = useBudgetCalculation()
 
 const HOME_TOP_OPTIONS = computed(() => [
@@ -522,6 +542,65 @@ onBeforeUnmount(() => {
   letter-spacing: -0.04em;
 }
 .section-title--sub { font-size: var(--font-display); font-weight: 600; }
+
+/* Annual report entry */
+.annual-entry-section {
+  padding: 0 var(--page-padding);
+  margin-top: var(--section-gap);
+}
+.annual-entry-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 16px 18px;
+  border: none;
+  border-radius: var(--radius-card);
+  background: linear-gradient(135deg, #17181c 0%, #2a2033 58%, #3a2237 100%);
+  color: #ffffff;
+  text-align: left;
+  box-shadow: var(--app-shadow);
+  cursor: pointer;
+  transition: transform 160ms ease;
+}
+.annual-entry-card:active { transform: scale(0.985); }
+.annual-entry-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.annual-entry-label {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #ff9d7a;
+}
+.annual-entry-title {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #ffffff;
+}
+.annual-entry-desc {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.62);
+}
+.annual-entry-arrow {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 15px;
+  color: #ffffff;
+}
 
 /* Overview */
 .overview-grid {

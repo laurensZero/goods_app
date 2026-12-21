@@ -182,12 +182,37 @@ export default [
     meta: { titleKey: 'nav.saleLedger' }
   },
   {
+    path: '/manage/annual-report',
+    name: 'manage-annual-report',
+    component: () => import('@/views/manage/AnnualReportView.vue'),
+    meta: { titleKey: 'nav.annualReport' },
+    beforeEnter: () => ensureAnnualReportEnabled()
+  },
+  {
     path: '/recharge/month-cards',
     name: 'recharge-month-cards',
     component: () => import('@/views/recharge/MonthCardCalendarView.vue'),
     meta: { titleKey: 'nav.monthCardCalendar' }
   }
 ]
+
+/**
+ * 云端配置未启用（或尚未读到配置）时年度报告默认不显示。
+ * - 已读到配置且关闭：拦截并提示
+ * - 已读到配置且启用：放行
+ * - 尚未读到配置：放行到页面，由页面等待同步初始化后读取配置再决定显示/退出
+ */
+async function ensureAnnualReportEnabled() {
+  const { useSyncStore } = await import('@/stores/sync')
+  const { isAnnualReportEnabled } = await import('@/services/annualReportConfigService')
+  const syncStore = useSyncStore()
+  if (!syncStore.annualReportConfigLoaded) return
+  if (isAnnualReportEnabled(syncStore.annualReportConfig)) return
+  const { showGlobalToast } = await import('@/utils/globalToast')
+  const { default: i18n } = await import('@/locales')
+  showGlobalToast(i18n.global.t('annual.disabledToast'))
+  return '/leaderboard/characters'
+}
 
 /** 米游铺功能总开关关闭时拦截相关路由；开启时返回 undefined 放行（不能 return false，会取消导航） */
 async function ensureMihoyoFeaturesEnabled() {

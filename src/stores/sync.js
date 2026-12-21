@@ -106,6 +106,8 @@ export const useSyncStore = defineStore('sync', () => {
   // ── Maintenance Mode ──
   // 从 sync_manifest.maintenance_mode JSONB 字段读取，零额外请求
   const maintenanceMode = ref(null) // { enabled, message, blocks } | null
+  const annualReportConfig = ref(null) // sync_manifest.annual_report_config | null（默认关闭，需云端显式 enabled: true 才显示）
+  const annualReportConfigLoaded = ref(false) // 是否已从云端 manifest 成功读到配置（区分「未读到」与「未配置/关闭」）
 
   // 同步代际：3 分钟超时重置后旧管道可能仍在后台运行；每轮同步开始与每次强制
   // 重置都 bump 代际，旧代际管道的关键落盘（水位线 / pendingPush）会被守卫拒绝，
@@ -501,6 +503,7 @@ export const useSyncStore = defineStore('sync', () => {
       pendingPush: pendingPush.value, savePendingPush: guarded(savePendingPush), clearPendingPush: guarded(clearPendingPush),
       saveImageCloudId: async () => {},
       saveMaintenanceMode: guarded((mode) => { maintenanceMode.value = mode }),
+      saveAnnualReportConfig: guarded((config) => { annualReportConfig.value = config || null; annualReportConfigLoaded.value = true }),
       getLatestLocalModifiedAt, buildPresetsData, ensureEventsStoreReady,
       shouldApplyRemoteItem
     }
@@ -918,6 +921,8 @@ export const useSyncStore = defineStore('sync', () => {
       try {
         preReadManifest = await activeBackend.readManifest()
         maintenanceMode.value = preReadManifest?.maintenanceMode || null
+        annualReportConfig.value = preReadManifest?.annualReportConfig || null
+        annualReportConfigLoaded.value = true
       } catch (_) {}
 
       // 检查维护模式
@@ -1097,6 +1102,8 @@ export const useSyncStore = defineStore('sync', () => {
       try {
         const manifest = await activeBackend.readManifest()
         maintenanceMode.value = manifest?.maintenanceMode || null
+        annualReportConfig.value = manifest?.annualReportConfig || null
+        annualReportConfigLoaded.value = true
       } catch (_) {}
 
       // 检查维护模式
@@ -1319,6 +1326,8 @@ export const useSyncStore = defineStore('sync', () => {
       if (!backend?.readManifest) return { ok: false }
       const manifest = await backend.readManifest()
       maintenanceMode.value = manifest?.maintenanceMode || null
+      annualReportConfig.value = manifest?.annualReportConfig || null
+      annualReportConfigLoaded.value = true
       return { ok: true, enabled: !!maintenanceMode.value?.enabled }
     } catch (error) {
       console.warn('[sync] refresh maintenance mode failed:', error)
@@ -1340,6 +1349,8 @@ export const useSyncStore = defineStore('sync', () => {
     restoreImageFromCloud,
     getPublicImageURL,
     maintenanceMode,
+    annualReportConfig,
+    annualReportConfigLoaded,
     refreshMaintenanceMode,
     reportHeartbeat
   }

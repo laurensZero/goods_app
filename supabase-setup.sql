@@ -119,7 +119,8 @@ CREATE TABLE IF NOT EXISTS sync_manifest (
   event_updated_at TIMESTAMPTZ,
   image_bucket TEXT DEFAULT 'goods-images',
   budget_monthly REAL DEFAULT 0,
-  budget_yearly REAL DEFAULT 0
+  budget_yearly REAL DEFAULT 0,
+  annual_report_config JSONB DEFAULT NULL
 );
 
 -- sync_presets 表（存储分类、IP、角色、存储位置；每个用户一行，user_id 唯一）

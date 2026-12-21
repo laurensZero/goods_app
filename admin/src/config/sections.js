@@ -186,6 +186,15 @@ export const SECTIONS = [
     component: defineAsyncComponent(() => import('../sections/MaintenanceSection.vue'))
   },
   {
+    id: 'annualreport',
+    group: 'ops',
+    label: '年度报告',
+    short: '年度',
+    icon: 'chart',
+    description: '年度报告开关与可选年份（sync_manifest.annual_report_config）',
+    component: defineAsyncComponent(() => import('../sections/AnnualReportSection.vue'))
+  },
+  {
     id: 'backup',
     group: 'ops',
     label: '备份管理',

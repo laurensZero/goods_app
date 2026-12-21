@@ -34,6 +34,7 @@ import zhBirthday from './zh-CN/birthday.json'
 import zhCollage from './zh-CN/collage.json'
 import zhGuide from './zh-CN/guide.json'
 import zhProfile from './zh-CN/profile.json'
+import zhAnnual from './zh-CN/annual.json'
 
 const STORAGE_KEY = 'goods_locale'
 const SUPPORTED_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko']
@@ -87,7 +88,8 @@ function mergeMessages(parts) {
     survey,
     birthday,
     guide,
-    profile
+    profile,
+    annual
   } = parts
 
   return {
@@ -119,7 +121,8 @@ function mergeMessages(parts) {
     survey,
     birthday,
     ...guide,
-    ...profile
+    ...profile,
+    ...annual
   }
 }
 
@@ -168,7 +171,8 @@ const zhCNMessages = Object.assign(
   survey: zhSurvey,
   birthday: zhBirthday,
   guide: zhGuide,
-  profile: zhProfile
+  profile: zhProfile,
+  annual: zhAnnual
 }),
   // 私有扩展文案（eager：zh-CN 打进入口包）
   Object.assign({}, ...Object.values(
@@ -181,7 +185,7 @@ const localeLoaders = {
     const [
       common, nav, goods, home, search, manage, events, recharge, sync, theme,
       importMsgs, about, validation, status, toast, leaderboard, share, trash, my,
-      goodsGroup, notify, sale, mcp, aiChat, collage, survey, birthday, guide, profile
+      goodsGroup, notify, sale, mcp, aiChat, collage, survey, birthday, guide, profile, annual
     ] = await Promise.all([
       import('./zh-TW/common.json'),
       import('./zh-TW/nav.json'),
@@ -211,7 +215,8 @@ const localeLoaders = {
       import('./zh-TW/survey.json'),
       import('./zh-TW/birthday.json'),
       import('./zh-TW/guide.json'),
-      import('./zh-TW/profile.json')
+      import('./zh-TW/profile.json'),
+      import('./zh-TW/annual.json')
     ])
     return mergeMessages({
       common: common.default,
@@ -242,14 +247,15 @@ const localeLoaders = {
       survey: survey.default,
       birthday: birthday.default,
       guide: guide.default,
-      profile: profile.default
+      profile: profile.default,
+      annual: annual.default
     })
   },
   'en': async () => {
     const [
       common, nav, goods, home, search, manage, events, recharge, sync, theme,
       importMsgs, about, validation, status, toast, leaderboard, share, trash, my,
-      goodsGroup, notify, sale, mcp, aiChat, collage, survey, birthday, guide, profile
+      goodsGroup, notify, sale, mcp, aiChat, collage, survey, birthday, guide, profile, annual
     ] = await Promise.all([
       import('./en/common.json'),
       import('./en/nav.json'),
@@ -279,7 +285,8 @@ const localeLoaders = {
       import('./en/survey.json'),
       import('./en/birthday.json'),
       import('./en/guide.json'),
-      import('./en/profile.json')
+      import('./en/profile.json'),
+      import('./en/annual.json')
     ])
     return mergeMessages({
       common: common.default,
@@ -310,14 +317,15 @@ const localeLoaders = {
       survey: survey.default,
       birthday: birthday.default,
       guide: guide.default,
-      profile: profile.default
+      profile: profile.default,
+      annual: annual.default
     })
   },
   'ja': async () => {
     const [
       common, nav, goods, home, search, manage, events, recharge, sync, theme,
       importMsgs, about, validation, status, toast, leaderboard, share, trash, my,
-      goodsGroup, notify, sale, mcp, aiChat, collage, survey, birthday, guide, profile
+      goodsGroup, notify, sale, mcp, aiChat, collage, survey, birthday, guide, profile, annual
     ] = await Promise.all([
       import('./ja/common.json'),
       import('./ja/nav.json'),
@@ -347,7 +355,8 @@ const localeLoaders = {
       import('./ja/survey.json'),
       import('./ja/birthday.json'),
       import('./ja/guide.json'),
-      import('./ja/profile.json')
+      import('./ja/profile.json'),
+      import('./ja/annual.json')
     ])
     return mergeMessages({
       common: common.default,
@@ -378,14 +387,15 @@ const localeLoaders = {
       survey: survey.default,
       birthday: birthday.default,
       guide: guide.default,
-      profile: profile.default
+      profile: profile.default,
+      annual: annual.default
     })
   },
   'ko': async () => {
     const [
       common, nav, goods, home, search, manage, events, recharge, sync, theme,
       importMsgs, about, validation, status, toast, leaderboard, share, trash, my,
-      goodsGroup, notify, sale, mcp, aiChat, collage, survey, birthday, guide, profile
+      goodsGroup, notify, sale, mcp, aiChat, collage, survey, birthday, guide, profile, annual
     ] = await Promise.all([
       import('./ko/common.json'),
       import('./ko/nav.json'),
@@ -415,7 +425,8 @@ const localeLoaders = {
       import('./ko/survey.json'),
       import('./ko/birthday.json'),
       import('./ko/guide.json'),
-      import('./ko/profile.json')
+      import('./ko/profile.json'),
+      import('./ko/annual.json')
     ])
     return mergeMessages({
       common: common.default,
@@ -446,7 +457,8 @@ const localeLoaders = {
       survey: survey.default,
       birthday: birthday.default,
       guide: guide.default,
-      profile: profile.default
+      profile: profile.default,
+      annual: annual.default
     })
   }
 }

@@ -238,6 +238,9 @@ export function createSyncOrchestrator({
       if (ctx.saveMaintenanceMode && remoteData.manifest) {
         await ctx.saveMaintenanceMode(remoteData.manifest.maintenanceMode || null)
       }
+      if (ctx.saveAnnualReportConfig && remoteData.manifest) {
+        await ctx.saveAnnualReportConfig(remoteData.manifest.annualReportConfig || null)
+      }
 
       // 中断推送恢复：上次推送若已写入远端但本地水位线未保存，先快进水位线避免误报冲突
       if (!isIncremental && remoteData.manifest) await reconcilePendingPush(ctx, remoteData.manifest)
@@ -392,6 +395,7 @@ export function createSyncOrchestrator({
         const preManifest = ctx.preReadManifest ?? (be.readManifest ? await be.readManifest() : undefined)
         if (preManifest !== undefined) {
           await ctx.saveMaintenanceMode(preManifest?.maintenanceMode || null)
+          if (ctx.saveAnnualReportConfig) await ctx.saveAnnualReportConfig(preManifest?.annualReportConfig || null)
         }
       } catch (_) {}
     }
@@ -578,6 +582,9 @@ export function createSyncOrchestrator({
     // 无条件写入：null = 管理员已解除，需清掉本地缓存
     if (ctx.saveMaintenanceMode && remoteManifest) {
       await ctx.saveMaintenanceMode(remoteManifest.maintenanceMode || null)
+    }
+    if (ctx.saveAnnualReportConfig && remoteManifest) {
+      await ctx.saveAnnualReportConfig(remoteManifest.annualReportConfig || null)
     }
 
     // 中断推送恢复（crash-safe push）

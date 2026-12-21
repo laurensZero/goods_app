@@ -10,7 +10,7 @@ const EXCLUDED_VALUE_STATUSES = new Set(['已赠出', '已出', '丢失'])
  * @param {object} item
  * @returns {Set<number>|null} null 表示无需剔除任何份
  */
-function getExcludedUnitIndexSet(item) {
+export function getExcludedUnitIndexSet(item) {
   const qty = Math.max(1, Number(item.quantityNumber || item.quantity) || 1)
   const unitStatuses = Array.isArray(item.unitCollectStatusList) ? item.unitCollectStatusList : []
   if (unitStatuses.length === 0) {
