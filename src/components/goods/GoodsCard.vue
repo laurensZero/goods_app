@@ -7,6 +7,7 @@
       { 'goods-card--transitioning': transitioning },
       { 'goods-card--selected': selected },
       { 'goods-card--pending': isPending },
+      { 'goods-card--starred': item.starred },
       { 'goods-card--exited': isExited },
       { 'goods-card--motion': Boolean(motionStyle) },
       { 'goods-card--reorder-dragging': isReorderDragging }
@@ -53,7 +54,7 @@
         <span v-if="!item.coverImage" class="cover-initial">{{ coverInitial }}</span>
       </div>
       <button
-        v-if="selectionMode && reorderEnabled"
+        v-if="showReorderHandle"
         class="reorder-handle"
         type="button"
         :aria-label="t('home.reorder.handle')"
@@ -64,19 +65,25 @@
           <path d="M8 7h8M8 12h8M8 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
         </svg>
       </button>
+      <!-- 封面角标（心愿 / 待发货 / 星标）共用 cover-badge 这一套规格，只换配色 -->
       <div
         v-if="item.isWishlist"
-        :class="['wishlist-badge', { 'wishlist-badge--compact': density === 'compact' }]"
+        :class="['cover-badge', 'wishlist-badge', { 'cover-badge--compact': density === 'compact' }]"
       >
         {{ t('goods.card.wishlist') }}
       </div>
       <div
         v-if="!item.isWishlist && isPending"
-        :class="['pending-badge', { 'pending-badge--compact': density === 'compact' }]"
+        :class="['cover-badge', 'pending-badge', { 'cover-badge--compact': density === 'compact' }]"
       >
         {{ pendingBadgeText }}
       </div>
-      <div v-if="item.starred" :class="['star-badge', { 'star-badge--compact': density === 'compact' }]" :aria-label="t('search.starred')">
+      <!-- 排序把手也占右上角，多选排序时先让位 -->
+      <div
+        v-if="item.starred && !showReorderHandle"
+        :class="['cover-badge', 'star-badge', { 'cover-badge--compact': density === 'compact' }]"
+        :aria-label="t('search.starred')"
+      >
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M12 2.8l2.7 5.47 6.04.88-4.37 4.26 1.03 6.02L12 16.61l-5.4 2.82 1.03-6.02L3.26 9.15l6.04-.88L12 2.8z" />
         </svg>
@@ -317,6 +324,7 @@ const holdingDays = computed(() => props.item._holdingDays ?? null)
 const pendingDays = computed(() => props.item._pendingDays ?? null)
 
 const pendingBadgeText = computed(() => formatPendingStatusSummary(props.item))
+const showReorderHandle = computed(() => props.selectionMode && props.reorderEnabled)
 const isPending = computed(() => props.item._isPending ?? (!props.item.isWishlist && hasCollectStatusMatch(props.item, ['待发货', '待补款', '待补邮'])))
 const isExited = computed(() => props.item._isExited ?? areAllCopiesExited(props.item))
 
@@ -602,91 +610,87 @@ const priceCNYHint = computed(() => {
   will-change: transform;
 }
 
-.wishlist-badge {
+/* 封面角标基础规格：心愿 / 待发货 / 星标共用，定位与尺寸只在这里改 */
+.cover-badge {
   position: absolute;
   top: 7px;
-  left: 7px;
   z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   padding: 4px 8px;
   border-radius: var(--radius-pill);
-  background: rgba(211, 61, 87, 0.92);
   color: #fff;
   font-size: var(--font-caption);
   font-weight: 700;
   line-height: 1.3;
   letter-spacing: 0.02em;
-  box-shadow: 0 6px 14px rgba(211, 61, 87, 0.2);
+  white-space: nowrap;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.16);
   pointer-events: none;
 }
 
-.wishlist-badge--compact {
+.cover-badge--compact {
   top: -6px;
-  left: -6px;
-  padding: 2px 8px;
+  padding: 2px 7px;
   font-size: var(--font-micro);
   line-height: 1.2;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+}
+
+.wishlist-badge {
+  left: 7px;
+  background: rgba(211, 61, 87, 0.92);
+  box-shadow: 0 6px 14px rgba(211, 61, 87, 0.2);
+}
+
+.wishlist-badge.cover-badge--compact {
+  left: -6px;
   background: rgba(211, 61, 87, 0.86);
   box-shadow: 0 4px 10px rgba(211, 61, 87, 0.16);
 }
 
 .pending-badge {
-  position: absolute;
-  top: 7px;
   left: 7px;
-  z-index: 2;
-  padding: 4px 8px;
-  border-radius: var(--radius-pill);
   background: var(--app-pending-bg);
-  color: #fff;
-  font-size: var(--font-caption);
-  font-weight: 700;
-  line-height: 1.3;
-  letter-spacing: 0.02em;
   box-shadow: 0 6px 14px var(--app-pending-shadow);
-  pointer-events: none;
 }
 
-.pending-badge--compact {
-  top: -6px;
+.pending-badge.cover-badge--compact {
   left: -6px;
-  padding: 2px 8px;
-  font-size: var(--font-micro);
-  line-height: 1.2;
 }
 
-/* 星标角标：封面右上角金色五角星 */
+/* 星标角标：与心愿 / 待发货同高度的金底圆，只放一颗星；落在右上角。
+   金色写死而不走 --app-* 变量，避免被主题的变量表重定义成主题色 */
 .star-badge {
-  position: absolute;
-  top: 7px;
   right: 7px;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
   width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: rgba(20, 20, 22, 0.55);
-  color: #f5a623;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.18);
-  pointer-events: none;
+  padding: 0;
+  background: rgba(200, 130, 15, 0.94);
+  box-shadow: 0 6px 14px rgba(200, 130, 15, 0.22);
+}
+
+.star-badge.cover-badge--compact {
+  right: -6px;
+  width: 16px;
+  padding: 0;
 }
 
 .star-badge svg {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
 }
 
-.star-badge--compact {
-  top: -6px;
-  right: -6px;
-  width: 18px;
-  height: 18px;
+.star-badge.cover-badge--compact svg {
+  width: 10px;
+  height: 10px;
 }
 
-.star-badge--compact svg {
-  width: 11px;
-  height: 11px;
+html.theme-dark .star-badge {
+  background: rgba(232, 160, 40, 0.9);
+  box-shadow: 0 6px 14px rgba(232, 160, 40, 0.26);
 }
 
 .qty-badge {
@@ -1021,6 +1025,15 @@ const priceCNYHint = computed(() => {
 
 .goods-card--pending {
   border-left: 3px solid var(--app-pending-border);
+}
+
+/* 星标金边：与待发货的左侧蓝条对称，落在右侧；同样写死，不跟主题色 */
+.goods-card--starred {
+  border-right: 3px solid rgba(200, 130, 15, 0.7);
+}
+
+html.theme-dark .goods-card--starred {
+  border-right-color: rgba(232, 160, 40, 0.6);
 }
 
 .sel-overlay-enter-active,
