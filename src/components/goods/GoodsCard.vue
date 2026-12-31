@@ -103,6 +103,7 @@
       <div
         ref="tagsScrollerRef"
         class="card-tags"
+        tabindex="-1"
         :class="{ 'card-tags--hidden': !showTags, 'card-tags--dragging': tagsDragging }"
         @click.stop
         @mousedown.stop="onTagsMouseDown"
