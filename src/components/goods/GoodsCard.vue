@@ -14,7 +14,7 @@
     ]"
     :style="cardStyle"
     role="button"
-    tabindex="0"
+    :tabindex="tabindex"
     :aria-label="item.name || ''"
     :aria-pressed="selectionMode ? selected : undefined"
     @keydown.enter.prevent="onCardKeydown"
@@ -174,6 +174,8 @@ const props = defineProps({
   reorderEnabled: { type: Boolean, default: false },
   isReorderDragging: { type: Boolean, default: false },
   reorderStyle: { type: Object, default: null },
+  // 网格漫游焦点：仅当前活动卡片留在 Tab 顺序中，其余由方向键进入
+  tabindex: { type: [Number, String], default: 0 },
   // 当前生效的收藏状态筛选；角标份数跟随筛选显示命中份数
   statusFilter: { type: Array, default: null }
 })

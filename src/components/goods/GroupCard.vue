@@ -2,7 +2,7 @@
   <div
     :class="['group-card', `group-card--${density}`, { 'group-card--selected': selected, 'group-card--selecting': selectionMode }]"
     role="button"
-    tabindex="0"
+    :tabindex="tabindex"
     :aria-label="group.name || t('goodsGroup.untitled')"
     :aria-pressed="selectionMode ? selected : undefined"
     @click="handleClick"
@@ -83,7 +83,8 @@ const props = defineProps({
   currency: { type: String, default: 'CNY' },
   density: { type: String, default: 'comfortable' },
   selected: { type: Boolean, default: false },
-  selectionMode: { type: Boolean, default: false }
+  selectionMode: { type: Boolean, default: false },
+  tabindex: { type: [Number, String], default: 0 }
 })
 
 const exchangeRate = useExchangeRateStore()

@@ -8,6 +8,7 @@
       ]"
       :style="gridStyle"
       @keydown="handleGridKeydown"
+      @focusin="handleGridFocusin"
     >
       <div
         v-if="beforeSpacerHeight > 0"
@@ -19,7 +20,7 @@
       <template v-for="(item, index) in items" :key="item.id">
         <GroupCard
           v-if="item._type === 'group'"
-          v-memo="[item.id, item, density, selectionMode, selectedIds?.has?.(item.id) ?? false]"
+          v-memo="[item.id, item, density, selectionMode, selectedIds?.has?.(item.id) ?? false, isCardTabbable(item.id)]"
           :ref="(instance) => setCardRef(item.id, instance)"
           :class="{ 'goods-card-enter': filterTransitionActive }"
           :group="item._group"
@@ -29,6 +30,7 @@
           :density="density"
           :selected="selectedIds?.has?.(item.id) ?? false"
           :selection-mode="selectionMode"
+          :tabindex="isCardTabbable(item.id) ? 0 : -1"
           :data-goods-id="item.id"
           :data-scroll-anchor="'goods-card'"
           :data-scroll-index="index + indexOffset"
@@ -51,7 +53,8 @@
             selectedIds?.has?.(item.id) ?? false,
             cardMotionStyles[item.id],
             reorderEnabled,
-            statusFilter
+            statusFilter,
+            isCardTabbable(item.id)
           ]"
           :ref="(instance) => setCardRef(item.id, instance)"
           :class="{ 'goods-card-enter': filterTransitionActive }"
@@ -67,6 +70,7 @@
           :selection-mode="selectionMode"
           :reorder-enabled="reorderEnabled && item._type !== 'group'"
           :status-filter="statusFilter"
+          :tabindex="isCardTabbable(item.id) ? 0 : -1"
           @long-press="emit('long-press', item.id)"
           @toggle-select="emit('toggle-select', item.id)"
           @open-detail="(payload) => emit('open-detail', payload || item.id)"
@@ -84,7 +88,7 @@
 </template>
 
 <script setup>
-import { nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { HOME_MOTION } from '@/constants/homeMotion'
 import GoodsCard from '@/components/goods/GoodsCard.vue'
 import GroupCard from '@/components/goods/GroupCard.vue'
@@ -172,6 +176,25 @@ const emit = defineEmits(['long-press', 'toggle-select', 'open-detail', 'open-gr
 
 const goodsListEl = ref(null)
 const { handleKeydown: handleGridKeydown } = useGridKeyboardNavigation(goodsListEl)
+const activeCardId = ref('')
+const tabbableCardId = computed(() => {
+  const list = props.items || []
+  if (!list.length) return ''
+  const active = activeCardId.value
+  if (active && list.some((item) => String(item.id || '') === active)) return active
+  return String(list[0].id || '')
+})
+
+function isCardTabbable(id) {
+  return String(id || '') === tabbableCardId.value
+}
+
+function handleGridFocusin(event) {
+  const card = event.target?.closest?.('[data-goods-id]')
+  if (!card || !goodsListEl.value?.contains(card)) return
+  activeCardId.value = String(card.getAttribute('data-goods-id') || '')
+}
+
 const cardRefs = new Map()
 const cardMotionStyles = reactive({})
 

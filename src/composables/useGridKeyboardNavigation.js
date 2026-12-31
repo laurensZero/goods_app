@@ -28,12 +28,9 @@ export function useGridKeyboardNavigation(containerRef, options = {}) {
     const currentCard = target?.closest?.(selector)
     if (!currentCard || currentCard !== target || !container.contains(currentCard)) return
 
+    // 只做轻量过滤；可见性交给 resolveGridNavigationTarget 按需读取一次布局
     const cards = Array.from(container.querySelectorAll(selector))
-      .filter((el) => {
-        if (el.getAttribute('aria-hidden') === 'true') return false
-        const rect = el.getBoundingClientRect?.()
-        return !rect || (rect.width > 0 && rect.height > 0)
-      })
+      .filter((el) => el.getAttribute('aria-hidden') !== 'true')
     if (cards.length <= 1) return
 
     const nextCard = resolveGridNavigationTarget(cards, currentCard, event.key)

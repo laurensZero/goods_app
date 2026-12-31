@@ -25,13 +25,14 @@
           {{ allSelected ? t('home.deselectAll') : t('home.selectAll') }}
         </button>
       </div>
-      <div ref="folderGridRef" class="group-folder__grid" :style="gridStyle" @keydown="handleFolderGridKeydown">
+      <div ref="folderGridRef" class="group-folder__grid" :style="gridStyle" @keydown="handleFolderGridKeydown" @focusin="handleFolderGridFocusin">
         <GoodsCard
           v-for="item in memberGoods"
           :key="item.id"
           :item="item"
           :density="density"
           :data-goods-id="item.id"
+          :tabindex="isFolderCardTabbable(item.id) ? 0 : -1"
           :selection-mode="selectionMode"
           :selected="selectedIds.has(item.id)"
           :reorder-enabled="reorderEnabled"
@@ -189,6 +190,24 @@ const {
 const reorderEnabled = computed(() => selectionMode.value && memberGoods.value.length > 1)
 const folderGridRef = ref(null)
 const { handleKeydown: handleFolderGridKeydown } = useGridKeyboardNavigation(folderGridRef)
+const activeFolderCardId = ref('')
+const folderTabbableCardId = computed(() => {
+  const list = memberGoods.value || []
+  if (!list.length) return ''
+  const active = activeFolderCardId.value
+  if (active && list.some((item) => String(item.id || '') === active)) return active
+  return String(list[0].id || '')
+})
+
+function isFolderCardTabbable(id) {
+  return String(id || '') === folderTabbableCardId.value
+}
+
+function handleFolderGridFocusin(event) {
+  const card = event.target?.closest?.('[data-goods-id]')
+  if (!card || !folderGridRef.value?.contains(card)) return
+  activeFolderCardId.value = String(card.getAttribute('data-goods-id') || '')
+}
 
 ensureGoodsSortableCss()
 
