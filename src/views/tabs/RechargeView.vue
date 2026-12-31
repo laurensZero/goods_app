@@ -11,6 +11,7 @@
           <button
             class="hero-search"
             type="button"
+            data-keyboard-search
             :aria-label="t('recharge.searchAria')"
             @click="handleHeroSearch"
           >

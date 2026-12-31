@@ -27,6 +27,7 @@
           <button
             class="hero-search"
             type="button"
+            data-keyboard-search
             :aria-label="showSearch ? t('events.closeSearch') : t('events.openSearch')"
             @click="toggleSearch"
           >

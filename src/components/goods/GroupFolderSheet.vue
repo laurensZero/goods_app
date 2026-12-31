@@ -25,7 +25,7 @@
           {{ allSelected ? t('home.deselectAll') : t('home.selectAll') }}
         </button>
       </div>
-      <div ref="folderGridRef" class="group-folder__grid" :style="gridStyle">
+      <div ref="folderGridRef" class="group-folder__grid" :style="gridStyle" @keydown="handleFolderGridKeydown">
         <GoodsCard
           v-for="item in memberGoods"
           :key="item.id"
@@ -96,6 +96,7 @@ import { setPendingDetailReturnPath } from '@/utils/routeTransition'
 import { addAndroidBackButtonListener } from '@/utils/platform/androidBackButton'
 import { useGoodsSelection } from '@/composables/goods/useGoodsSelection'
 import { useGoodsSortable, ensureGoodsSortableCss } from '@/composables/goods/useGoodsSortable'
+import { useGridKeyboardNavigation } from '@/composables/useGridKeyboardNavigation'
 import GoodsCard from '@/components/goods/GoodsCard.vue'
 import GroupEditSheet from '@/components/goods/GroupEditSheet.vue'
 import AddToGroupSheet from '@/components/goods/AddToGroupSheet.vue'
@@ -187,6 +188,7 @@ const {
 
 const reorderEnabled = computed(() => selectionMode.value && memberGoods.value.length > 1)
 const folderGridRef = ref(null)
+const { handleKeydown: handleFolderGridKeydown } = useGridKeyboardNavigation(folderGridRef)
 
 ensureGoodsSortableCss()
 

@@ -5,16 +5,21 @@
     height="calc(88px + env(safe-area-inset-bottom))"
     :disabled="!themeStore.progressiveBlurEnabled"
   />
-  <nav class="tab-bar" :aria-label="t('common.aria.nav')" :style="tabBarStyle">
+  <nav class="tab-bar" role="tablist" :aria-label="t('common.aria.nav')" :style="tabBarStyle">
     <span class="tab-bar__indicator" aria-hidden="true" />
     <button
-      v-for="tab in tabs"
+      v-for="(tab, index) in tabs"
       :key="tab.key"
+      :ref="(el) => setTabButtonRef(el, index)"
       type="button"
+      role="tab"
       class="tab-item"
       :class="{ 'tab-item--active': isTabActive(tab.key) }"
       :aria-current="isTabActive(tab.key) ? 'page' : undefined"
+      :aria-selected="isTabActive(tab.key)"
+      :tabindex="isTabActive(tab.key) ? 0 : -1"
       @click="activateTab(tab.key)"
+      @keydown="handleTabKeydown($event, index)"
     >
       <svg class="tab-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path v-for="(path, index) in tab.paths" :key="index" :d="path" />
@@ -25,10 +30,11 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { runWithRouteTransition } from '@/utils/routeTransition'
+import { APP_TAB_SHORTCUT_EVENT } from '@/utils/keyboard/keyboardSupport'
 import ProgressiveBlur from '@/components/common/ProgressiveBlur.vue'
 import { useThemeStore } from '@/stores/theme'
 
@@ -177,6 +183,53 @@ function isTabActive(key) {
   return activeTabKey.value === key
 }
 
+const tabButtonRefs = ref([])
+
+function setTabButtonRef(el, index) {
+  if (el) {
+    tabButtonRefs.value[index] = el
+  } else {
+    delete tabButtonRefs.value[index]
+  }
+}
+
+function focusTabAt(index) {
+  const button = tabButtonRefs.value[index]
+  if (button && typeof button.focus === 'function') {
+    button.focus({ preventScroll: true })
+  }
+}
+
+function handleTabKeydown(event, index) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return
+  const count = tabs.value.length
+  if (!count) return
+
+  let nextIndex = -1
+  if (event.key === 'ArrowRight') nextIndex = (index + 1) % count
+  else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + count) % count
+  else if (event.key === 'Home') nextIndex = 0
+  else if (event.key === 'End') nextIndex = count - 1
+  if (nextIndex < 0) return
+
+  event.preventDefault()
+  event.stopPropagation()
+  const nextTab = tabs.value[nextIndex]
+  if (!nextTab) return
+  activateTab(nextTab.key)
+  nextTick(() => focusTabAt(nextIndex))
+}
+
+function handleTabShortcut(event) {
+  const index = Number(event?.detail?.index)
+  if (!Number.isInteger(index) || index < 0 || index >= tabs.value.length) return
+  event.preventDefault?.()
+  const tab = tabs.value[index]
+  if (!tab) return
+  activateTab(tab.key)
+  nextTick(() => focusTabAt(index))
+}
+
 const COLLECTION_SUB_ORDER = ['/home', '/wishlist', '/leaderboard/characters']
 
 function isSameTabSubSwitch(currentPath, targetPath) {
@@ -262,12 +315,14 @@ onMounted(() => {
   window.addEventListener(HOME_MODE_EVENT, handleHomeModeChange)
   window.addEventListener(COLLECTION_TAB_EVENT, handleCollectionTabChange)
   window.addEventListener('storage', handleStorage)
+  window.addEventListener(APP_TAB_SHORTCUT_EVENT, handleTabShortcut)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener(HOME_MODE_EVENT, handleHomeModeChange)
   window.removeEventListener(COLLECTION_TAB_EVENT, handleCollectionTabChange)
   window.removeEventListener('storage', handleStorage)
+  window.removeEventListener(APP_TAB_SHORTCUT_EVENT, handleTabShortcut)
 })
 </script>
 

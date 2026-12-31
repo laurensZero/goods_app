@@ -51,6 +51,7 @@ import { useSyncStore } from '@/stores/sync'
 import { useRealtimeSync } from '@/composables/sync/useRealtimeSync'
 import { useDeepLinks } from '@/composables/useDeepLinks'
 import { useAppStartup } from '@/composables/useAppStartup'
+import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts'
 import { useGoodsStore } from '@/stores/goods'
 import { useWebUpdateStore } from '@/stores/webUpdate'
 import { useAppUpdateStore } from '@/stores/appUpdate'
@@ -229,6 +230,7 @@ usePullDownGesture({
   }
 })
 useAppStartup()
+useKeyboardShortcuts()
 
 onMounted(async () => {
   if (Capacitor.isNativePlatform()) {

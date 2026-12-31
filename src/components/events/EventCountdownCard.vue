@@ -3,7 +3,12 @@
     class="cd-card"
     :class="[`cd-card--${status}`, toneClass, { 'cd-card--selected': selected }]"
     :data-event-id="String(event.id || '')"
+    role="button"
+    tabindex="0"
     :aria-label="ariaLabel"
+    :aria-pressed="selectionMode ? selected : undefined"
+    @keydown.enter.prevent="onCardKeydown"
+    @keydown.space.prevent="onCardKeydown"
     @touchstart="press.onTouchStart"
     @touchmove="press.onTouchMove"
     @touchend="press.onTouchEnd"
@@ -66,6 +71,12 @@ function handleTap() {
     return
   }
   emit('open-detail', { id: props.event.id, sourceEl: null })
+}
+
+function onCardKeydown(event) {
+  if (event.repeat) return
+  if (event.target !== event.currentTarget) return
+  handleTap()
 }
 
 const press = useEventCardPress({
@@ -145,6 +156,11 @@ const ariaLabel = computed(() =>
   cursor: pointer;
   user-select: none;
   transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.cd-card:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: -2px;
 }
 
 .cd-card:active {

@@ -74,6 +74,7 @@
   --press-scale-card: 0.98;
   --app-selection-bg: color-mix(in srgb, var(--app-text) 18%, transparent);
   --app-selection-text: var(--app-text);
+  --app-focus-ring: #2f7df6;
   --app-pending: #0e74e9;
   --app-pending-bg: rgba(14, 116, 233, 0.9);
   --app-pending-shadow: rgba(14, 116, 233, 0.2);
@@ -360,6 +361,31 @@ textarea.markdown-textarea::-webkit-resizer {
 
 button {
   cursor: pointer;
+}
+
+/* 键盘焦点统一可见样式（仅键盘导航时出现，不影响鼠标/触屏点击） */
+html body :is(
+  a,
+  button,
+  input,
+  textarea,
+  select,
+  summary,
+  [role="button"],
+  [role="tab"],
+  [tabindex]:not([tabindex="-1"])
+):focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
+/* 卡片类容器使用 contain: paint，焦点环内收避免被裁切 */
+html body .goods-card:focus-visible,
+html body .group-card:focus-visible,
+html body .event-card:focus-visible,
+html body .cd-card:focus-visible,
+html body .record-card:focus-visible {
+  outline-offset: -2px;
 }
 
 /* Ensure section header copy/action buttons display consistently */
@@ -694,6 +720,7 @@ html.theme-dark {
   --app-chip-accent-bg: #1c3558;
   --app-chip-accent-text: #8ab4f8;
   --app-chip-accent-border: rgba(124, 154, 216, 0.30);
+  --app-focus-ring: #7ab8ff;
   --app-panel-bg: rgba(24, 24, 28, 0.96);
   --app-panel-border: rgba(255, 255, 255, 0.08);
   --cover-tone-text: rgba(255, 255, 255, 0.86);

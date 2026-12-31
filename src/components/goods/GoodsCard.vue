@@ -13,6 +13,12 @@
       { 'goods-card--reorder-dragging': isReorderDragging }
     ]"
     :style="cardStyle"
+    role="button"
+    tabindex="0"
+    :aria-label="item.name || ''"
+    :aria-pressed="selectionMode ? selected : undefined"
+    @keydown.enter.prevent="onCardKeydown"
+    @keydown.space.prevent="onCardKeydown"
     @touchstart="onTouchStart"
     @touchmove="onTouchMove"
     @touchend="onTouchEnd"
@@ -225,6 +231,12 @@ function handleTap() {
       sourceEl: coverEl.value
     })
   }
+}
+
+function onCardKeydown(event) {
+  if (event.repeat) return
+  if (event.target !== event.currentTarget) return
+  handleTap()
 }
 
 function onTouchStart(event) {
@@ -507,6 +519,11 @@ const priceCNYHint = computed(() => {
   -webkit-touch-callout: none;
   contain: paint;
   isolation: isolate;
+}
+
+.goods-card:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: -2px;
 }
 
 .goods-card--motion {

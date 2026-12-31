@@ -7,6 +7,7 @@
         { 'goods-list--density-animating': transitioning }
       ]"
       :style="gridStyle"
+      @keydown="handleGridKeydown"
     >
       <div
         v-if="beforeSpacerHeight > 0"
@@ -87,6 +88,7 @@ import { nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { HOME_MOTION } from '@/constants/homeMotion'
 import GoodsCard from '@/components/goods/GoodsCard.vue'
 import GroupCard from '@/components/goods/GroupCard.vue'
+import { useGridKeyboardNavigation } from '@/composables/useGridKeyboardNavigation'
 
 defineOptions({ name: 'GoodsCardGridSection' })
 
@@ -169,6 +171,7 @@ const props = defineProps({
 const emit = defineEmits(['long-press', 'toggle-select', 'open-detail', 'open-group'])
 
 const goodsListEl = ref(null)
+const { handleKeydown: handleGridKeydown } = useGridKeyboardNavigation(goodsListEl)
 const cardRefs = new Map()
 const cardMotionStyles = reactive({})
 

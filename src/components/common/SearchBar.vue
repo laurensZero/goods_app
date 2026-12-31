@@ -12,6 +12,7 @@
       :autofocus="autofocus"
       type="text"
       inputmode="search"
+      data-keyboard-search-input
       class="search-input"
       @input="syncInput($event)"
       @blur="syncInput($event)"

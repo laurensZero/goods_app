@@ -12,7 +12,7 @@
         </div>
 
         <div class="hero-actions">
-          <button :class="['hero-search', { 'hero-search--active': searchActiveFilterCount > 0 }]" type="button" :aria-label="t('home.wishlist.searchAria')" @click="openSearch">
+          <button :class="['hero-search', { 'hero-search--active': searchActiveFilterCount > 0 }]" type="button" data-keyboard-search :aria-label="t('home.wishlist.searchAria')" @click="openSearch">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <circle cx="11" cy="11" r="7" />
               <path d="M20 20L16.65 16.65" />

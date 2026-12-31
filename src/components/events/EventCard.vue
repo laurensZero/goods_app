@@ -3,6 +3,12 @@
     class="event-card"
     :class="{ 'event-card--selected': selected }"
     :data-event-id="String(event.id || '')"
+    role="button"
+    tabindex="0"
+    :aria-label="event.name || t('events.card.unnamed')"
+    :aria-pressed="selectionMode ? selected : undefined"
+    @keydown.enter.prevent="onCardKeydown"
+    @keydown.space.prevent="onCardKeydown"
     @touchstart="onTouchStart"
     @touchmove="onTouchMove"
     @touchend="onTouchEnd"
@@ -162,6 +168,12 @@ function handleTap() {
   })
 }
 
+function onCardKeydown(event) {
+  if (event.repeat) return
+  if (event.target !== event.currentTarget) return
+  handleTap()
+}
+
 function onTouchStart(event) {
   const touch = event.touches[0]
   startLongPress(touch.clientX, touch.clientY)
@@ -264,6 +276,11 @@ onBeforeUnmount(() => {
   transition: transform 0.16s ease, box-shadow 0.16s ease;
   cursor: pointer;
   user-select: none;
+}
+
+.event-card:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: -2px;
 }
 
 .event-card:active {

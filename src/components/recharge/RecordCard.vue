@@ -4,6 +4,12 @@
       'record-card--selection': selectionMode,
       'record-card--selected': selected
     }]"
+    role="button"
+    tabindex="0"
+    :aria-label="record.itemName || t('recharge.unnamed')"
+    :aria-pressed="selectionMode ? selected : undefined"
+    @keydown.enter.prevent="onCardKeydown"
+    @keydown.space.prevent="onCardKeydown"
     @touchstart="onTouchStart"
     @touchmove="onTouchMove"
     @touchend="onTouchEnd"
@@ -161,6 +167,12 @@ function onClick() {
 
   emit('click', props.record)
 }
+
+function onCardKeydown(event) {
+  if (event.repeat) return
+  if (event.target !== event.currentTarget) return
+  onClick()
+}
 </script>
 
 <style scoped>
@@ -176,6 +188,11 @@ function onClick() {
   background: color-mix(in srgb, var(--app-surface-soft) 42%, var(--app-surface));
   box-shadow: inset 0 0 0 1px var(--app-border);
   transition: transform var(--motion-fast) var(--motion-emphasis);
+}
+
+.record-card:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: -2px;
 }
 
 .record-card:active {

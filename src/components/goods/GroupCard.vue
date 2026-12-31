@@ -1,7 +1,13 @@
 <template>
   <div
     :class="['group-card', `group-card--${density}`, { 'group-card--selected': selected, 'group-card--selecting': selectionMode }]"
+    role="button"
+    tabindex="0"
+    :aria-label="group.name || t('goodsGroup.untitled')"
+    :aria-pressed="selectionMode ? selected : undefined"
     @click="handleClick"
+    @keydown.enter.prevent="onCardKeydown"
+    @keydown.space.prevent="onCardKeydown"
     @touchstart.passive="onTouchStart"
     @touchmove.passive="onTouchMove"
     @touchend.prevent="onTouchEnd"
@@ -222,6 +228,12 @@ function handleClick() {
     emit('open-group', props.group.id)
   }
 }
+
+function onCardKeydown(event) {
+  if (event.repeat) return
+  if (event.target !== event.currentTarget) return
+  handleClick()
+}
 </script>
 
 <style scoped>
@@ -240,6 +252,11 @@ function handleClick() {
   -webkit-touch-callout: none;
   contain: paint;
   transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.group-card:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: -2px;
 }
 
 .group-card:active {

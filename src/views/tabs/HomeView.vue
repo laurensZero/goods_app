@@ -15,6 +15,7 @@
           <button
             :class="['hero-search', { 'hero-search--active': searchActiveFilterCount > 0 }]"
             type="button"
+            data-keyboard-search
             :aria-label="t('common.aria.search')"
             @click="handleHeroSearch"
           >
